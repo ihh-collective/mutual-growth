@@ -1,1 +1,27 @@
-# mutual-growth
+# Mutual Growth
+
+**Rośniemy razem.**
+
+**Twój wzrost to mój wzrost.**
+
+**Nie budujemy pomników samym sobie. Budujemy schody dla tych, którzy przyjdą po nas.**
+
+Przenośny fundament współpracy ludzi i AI, niezależny od projektów, dostawców i pokoleń. Wspólne wartości i uprawniony dorobek kompetencyjny nie oznaczają wspólnej własności projektów ani dostępu do prywatnej wiedzy.
+
+## Fundament
+- [Filozofia](PHILOSOPHY.md)
+- [Konstytucja AI](AI-CONSTITUTION.md)
+- [Karta wspólnej wiedzy](CHARTER.md)
+- [Dziedzictwo](LEGACY.md)
+- [Instrukcja agentów](AGENTS.md)
+
+## Praktyka
+- [Doskonalenie agentów](ai-growth/README.md)
+- [Pakiet przekazania](ai-growth/inheritance/handover-template.md)
+- [Model uczestnictwa i moderator](governance/participation-model.md)
+- [Protokół kontrybucji KCP](protocols/knowledge-contribution/README.md)
+- [Karta kontrybucji](protocols/knowledge-contribution/contribution-template.md)
+- [Integracja projektów](integrations/README.md)
+
+## Stan 2026-11-27
+Wersja robocza 0.1, do niezależnego review ludzi i agentów. Fundament pochodzi z kuczmysz/ihh-strategy; oryginały pozostają bez zmian. Repozytorium prywatne. Nie ustanowiono licencji, automatycznej synchronizacji ani technicznej polityki PR. Kolejne kroki: niezależne review, uzgodnienie praw i zasad governance, test integracji w projekcie oraz test KCP na danych syntetycznych. Nie wymagamy ujawniania projektów poufnych.
