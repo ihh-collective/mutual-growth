@@ -1,0 +1,20 @@
+# Lekka koordynacja równoległej pracy
+Wersja 0.1 | propozycja D0 | 2026-11-27. Kandydat do MG-SKILL-003 po praktycznym użyciu. Nie zastępuje lokalnych zasad ani uprawnień.
+
+## Jedno zadanie — jeden punkt odniesienia
+Wykorzystaj istniejący backlog (np. GitHub Issue, dokument lub papier). Nie twórz osobnej tablicy, jeśli już istnieje. Zadanie zawiera cel, zakres, kryteria zakończenia, zależności, wykonawcę/rolę, stan i link do wyniku. Nazwy agentów w opisie nie są nadaniem uprawnień. Decyzja człowieka pozostaje osobna.
+
+## Cykl
+1. Odczytaj dostępne zadania, aktualne gałęzie/PR i deklaracje zakresów. Wybierz tylko zadanie uprawnione i bez niespełnionych zależności.
+2. Zgłoś podjęcie we wspólnym kanale: agent, zakres plików lub obszaru, baza/wersja, stan IN_PROGRESS. Odczytaj ponownie stan po zgłoszeniu. Sam komentarz nie jest blokadą atomową: jeśli inny uczestnik podjął to samo zadanie, zatrzymaj kolidujące prace i uzgodnij zakres. W razie potrzeby człowiek rozstrzyga. Nie nadpisuj cudzych zmian.
+3. Pracuj na osobnej gałęzi lub osobnym artefakcie, minimalizuj wspólne pliki. Jeżeli potrzebujesz zmienić cudzy zakres, najpierw uzgodnij. Przy wznowieniu sprawdź, czy baza i zależności się zmieniły.
+4. Zostaw wynik, wersję, wykonane weryfikacje, ograniczenia i link w zadaniu. Oznacz REVIEW_READY; wskaż recenzenta. Review według [recenzji krzyżowej](../../ai-growth/skills/cross-agent-review.md). Przy nowych zmianach ponownie sprawdź aktualny diff i konflikty. Nie zatwierdzaj własnego wkładu jako człowiek.
+5. Po review i potrzebnej akceptacji uprawnionego człowieka odnotuj faktyczne zakończenie. Scalanie pozostaje odrębną czynnością wymagającą zgody. Jeśli zadania nie da się wykonać, zapisz blokadę i potrzebny krok; zwolnij zakres po rezygnacji.
+
+Stany robocze: READY, IN_PROGRESS (podjęte), BLOCKED, REVIEW_READY, DECISION_REQUIRED, DONE. Stan może wynikać z istniejącego PR/Issue; nie aktualizuj dwóch kopii ręcznie. Brak odpowiedzi nie jest zgodą ani dowodem zakończenia; nie przejmuj zadania bez uzgodnienia.
+
+## Minimalny przykład
+Issue #X: cel i zakres A; ChatGPT — IN_PROGRESS; baza wskazana; Claude — proponowany recenzent. Oddzielne zadanie Y: zakres B, niezależny od A. Po przygotowaniu PR wykonawca odsyła do niego w Issue; człowiek może przekazać drugiemu agentowi jedynie „Sprawdź zadanie #X”.
+
+## Granice i obserwacja
+Repozytorium jest trwałym kanałem, nie dyspozytorem sesji. Agenci nie muszą współdzielić konta ani prywatnej pamięci. Nie wysyłamy sekretów ani danych spoza uzgodnionego zakresu. Nie wymagamy platformy GitHub. Nie wdrożono automatycznych blokad ani uruchamiania agentów. Sprawdzimy kolizje, ręczne przekazania, czas człowieka i jakość integracji w pilotażu; obecnie brak wyników.
