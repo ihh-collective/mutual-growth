@@ -132,6 +132,64 @@ class Validation(unittest.TestCase):
                                        n_issue_id="N-new", n_weight=1, actionable=1))
         self.assertEqual(run(self.d)[0], 0)
 
+    def test_third_model_as_c_reviewer_rejected(self):
+        next(r for r in self.d["manifest"] if r["variant"] == "C")["reviewer_model"] = "M3"
+        code, out = run(self.d)
+        self.assertEqual(code, 2)
+        self.assertIn("drugi autor", out)
+
+    def test_inconsistent_doc_id_rejected(self):
+        next(r for r in self.d["manifest"] if r["variant"] == "B")["doc_id"] = "inny-dokument"
+        self.d["key"] += [dict(k, doc_id="inny-dokument") for k in self.d["key"] if k["doc_id"] == "b00-M1"]
+        code, out = run(self.d)
+        self.assertEqual(code, 2)
+        self.assertIn("więcej niż jeden doc_id", out)
+
+    def test_document_without_scorable_defects_rejected(self):
+        for k in self.d["key"]:
+            if k["doc_id"] == "b00-M1" and k["cls"] == "I":
+                k["cls"], k["weight"] = "T", 0
+            if k["doc_id"] == "b00-M1" and k["cls"] == "P":
+                k["status"] = "not_introduced"
+        self.d["findings"] = [f for f in self.d["findings"] if not (f["run_id"].startswith("b00-M1") and f["match_defect_id"])]
+        code, out = run(self.d)
+        self.assertEqual(code, 2)
+        self.assertIn("żadnego wprowadzonego", out)
+
+
+class VerdictRules(unittest.TestCase):
+    """Reguły werdyktu wprost, zgodnie z tabelą README §8 (kolejność warunków)."""
+    AU = ["M1", "M2"]
+
+    def s(self, d1, d2, prec=(0.0, 0.0), cost=(1.0, 1.0)):
+        return {"M1": d1, "M2": d2, "pooled": (d1 + d2) / 2, "asym": (d1 - d2) / 2,
+                ("M1", "prec"): prec[0], ("M2", "prec"): prec[1], ("M1", "cost"): cost[0], ("M2", "cost"): cost[1]}
+
+    def v(self, s, ci, ok=True):
+        return score.verdict(s, ci, self.AU, ok)
+
+    def test_missing_data(self):
+        self.assertEqual(self.v(self.s(.3, .3), (.1, .4), ok=False), "INCONCLUSIVE_DATA")
+        self.assertEqual(self.v(self.s(.3, .3, cost=(None, 1.0)), (.1, .4)), "INCONCLUSIVE_DATA")
+
+    def test_advantage(self):
+        self.assertEqual(self.v(self.s(.3, .2), (.1, .4)), "PRACTICAL_ADVANTAGE")
+
+    def test_advantage_unacceptable(self):
+        self.assertEqual(self.v(self.s(.3, .2, prec=(-.2, 0)), (.1, .4)), "ADVANTAGE_UNACCEPTABLE")
+        self.assertEqual(self.v(self.s(.3, .2, cost=(1.0, 2.0)), (.1, .4)), "ADVANTAGE_UNACCEPTABLE")
+
+    def test_both_directions_but_ci_includes_zero_is_inconclusive(self):
+        self.assertEqual(self.v(self.s(.3, .2), (-.02, .5)), "INCONCLUSIVE")
+
+    def test_asymmetry(self):
+        self.assertEqual(self.v(self.s(.3, .0), (-.05, .3)), "ASYMMETRY")
+        self.assertEqual(self.v(self.s(.2, -.2), (-.05, .05)), "ASYMMETRY")
+
+    def test_equivalence_and_inconclusive(self):
+        self.assertEqual(self.v(self.s(.02, -.01), (-.08, .09)), "EQUIVALENCE")
+        self.assertEqual(self.v(self.s(.05, .05), (-.12, .2)), "INCONCLUSIVE")
+
 
 class Interface(unittest.TestCase):
     def test_boot_both_syntaxes(self):

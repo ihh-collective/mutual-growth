@@ -72,7 +72,7 @@ Pilotaż i etap pełny mają osobne R1/R2/R3 i rozłączne zestawy briefów.
 - CI: bootstrap po briefach; brief losujemy **razem z oboma autorami**, więc CI dotyczy efektu łącznego.
 
 ### Polityka braków
-`score.py` odrzuca dane z błędem walidacji (kod 2, brak werdyktu): niepełna macierz briefów, inny niż dwóch autorów, nieznane lub zduplikowane ID, dopasowanie do niewprowadzonej przesłanki, `match` spoza {0.5, 1}, wartości spoza zakresu. Recenzja `failed` lub brakująca daje `INCONCLUSIVE_DATA`. Powtórzenie nieudanej sesji nową instancją jest dopuszczalne przed R3 i zapisywane jako odchylenie. Pusta recenzja (zero ustaleń) jest ważnym wynikiem. Brak pomiaru czasu uniemożliwia ocenę kosztu, więc daje `INCONCLUSIVE_DATA` zamiast przewagi.
+`score.py` odrzuca dane z błędem walidacji (kod 2, brak werdyktu): niepełna macierz briefów, inny niż dwóch autorów, recenzent C inny niż drugi autor, niejednoznaczny `doc_id` dla pary brief×autor, dokument bez żadnego wprowadzonego błędu P lub I, nieznane lub zduplikowane ID, dopasowanie do niewprowadzonej przesłanki, `match` spoza {0.5, 1}, wartości spoza zakresu. Recenzja `failed` lub brakująca daje `INCONCLUSIVE_DATA`. Powtórzenie nieudanej sesji nową instancją jest dopuszczalne przed R3 i zapisywane jako odchylenie. Pusta recenzja (zero ustaleń) jest ważnym wynikiem. Brak pomiaru czasu uniemożliwia ocenę kosztu, więc daje `INCONCLUSIVE_DATA` zamiast przewagi.
 
 ## 8. Werdykt (rejestrowany w R1; kod i tabela muszą być identyczne, sprawdza to test)
 Progi: `practical=0.15`, `equivalence=0.1`, `precision_margin=0.1`, `cost_ratio=1.5`. Kategorie są wyznaczane osobno dla C−B (główne) i B−A (pomocnicze), w podanej kolejności:
@@ -82,9 +82,9 @@ Progi: `practical=0.15`, `equivalence=0.1`, `precision_margin=0.1`, `cost_ratio=
 | `INCONCLUSIVE_DATA` | brakująca recenzja albo brak pomiaru potrzebnego do warunku | brak rekomendacji |
 | `PRACTICAL_ADVANTAGE` | Δ ≥ practical w obu kierunkach, dolna granica CI efektu łącznego > 0, precyzja ≥ −precision_margin i koszt ≤ cost_ratio w obu kierunkach | C−B: rekomendacja recenzji innym modelem dla zmian zasad, bezpieczeństwa i poufności, w badanych warunkach. B−A: rekomendacja recenzji bez kontekstu autora |
 | `ADVANTAGE_UNACCEPTABLE` | przewaga jak wyżej, ale precyzja lub koszt poza normą | brak rekomendacji; opisujemy kompromis |
-| `ASYMMETRY` | Δ ≥ practical tylko w jednym kierunku albo \|asymetria\| ≥ practical | brak rekomendacji ogólnej (jakość recenzenta lub interakcja) |
+| `ASYMMETRY` | nie w obu kierunkach naraz: Δ ≥ practical tylko w jednym kierunku albo \|asymetria\| ≥ practical | brak rekomendacji ogólnej (jakość recenzenta lub interakcja) |
 | `EQUIVALENCE` | całe CI efektu łącznego w ±equivalence | brak praktycznej przewagi w badanych warunkach. Przy C−B, łącznie z przewagą B−A: rekomendacja prostszej praktyki (świeża instancja). Przy B−A to **nie** jest dowód, że autorecenzja wystarcza w ogóle |
-| `INCONCLUSIVE` | żaden z powyższych | brak rekomendacji |
+| `INCONCLUSIVE` | żaden z powyższych, w tym Δ ≥ practical w obu kierunkach przy CI efektu łącznego obejmującym 0 | brak rekomendacji |
 
 W pilotażu skrypt podaje tylko kategorię kierunkową, bez werdyktu.
 
@@ -95,7 +95,7 @@ W pilotażu skrypt podaje tylko kategorię kierunkową, bez werdyktu.
 2. **Izolacja recenzentów**: bez dostępu do repozytorium, sieci, plików eksperymentu i pamięci międzyrozmowowej. Dla każdej sesji zapisujemy **faktyczne** ustawienia: konto, pamięć, narzędzia, interfejs. Osobne konto ani wyłączona pamięć nie gwarantują izolacji ([model uczestnictwa](../../../governance/participation-model.md)).
 3. Stałe warunki: dosłowne prompty, ten sam limit ustaleń, jedno przejście, brak narzędzi, zapisane wersje modeli, interfejsy, ustawienia i budżety.
 4. Archiwum: surowe odpowiedzi, `manifest.csv`, `runs.csv`, `findings.csv`, `costs.csv`, decyzje adjudykacji z uzasadnieniem, wyjście `score.py` z ziarnem. Odtworzenie przez niezależnego wykonawcę jest warunkiem D3.
-5. Testy skryptu: `python3 -m unittest discover -s tests` w tym katalogu.
+5. Testy skryptu: `python3 -m unittest discover -s tests` w tym katalogu (walidacja, reguły werdyktu z tabeli §8 wiersz po wierszu, scenariusze o znanym wyniku).
 
 ## 10. Zagrożenia dla trafności
 - **Interakcja autor×recenzent** łamie założenie addytywności (§4).

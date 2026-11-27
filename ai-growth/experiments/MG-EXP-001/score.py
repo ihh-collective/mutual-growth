@@ -86,8 +86,15 @@ def load(manifest, key, runs, findings):
     for r in man.values():
         if r["variant"] in "AB" and r["reviewer_model"] != r["author_model"]:
             errors.append(f"manifest {r['run_id']}: w wariancie {r['variant']} recenzent musi być modelem autora")
-        if r["variant"] == "C" and r["reviewer_model"] == r["author_model"]:
-            errors.append(f"manifest {r['run_id']}: w wariancie C recenzent musi być innym modelem")
+        if r["variant"] == "C" and (r["reviewer_model"] == r["author_model"] or r["reviewer_model"] not in authors):
+            errors.append(f"manifest {r['run_id']}: w wariancie C recenzentem musi być drugi autor")
+    doc_of = {}
+    for r in man.values():
+        pair = (r["brief_id"], r["author_model"])
+        if doc_of.setdefault(pair, r["doc_id"]) != r["doc_id"]:
+            errors.append(f"manifest {r['run_id']}: para brief×autor {pair} ma więcej niż jeden doc_id")
+    if len(set(doc_of.values())) != len(doc_of):
+        errors.append("manifest: ten sam doc_id użyty dla różnych par brief×autor")
     cells = defaultdict(set)
     for r in man.values():
         cells[r["brief_id"]].add((r["author_model"], r["variant"]))
@@ -112,9 +119,11 @@ def load(manifest, key, runs, findings):
         except DataError as e:
             errors.append(str(e))
         keyd[k["doc_id"]][k["defect_id"]] = k
-    for r in man.values():
-        if r["doc_id"] not in keyd:
-            errors.append(f"key: brak klucza dla dokumentu {r['doc_id']}")
+    for doc in sorted({r["doc_id"] for r in man.values()}):
+        if doc not in keyd:
+            errors.append(f"key: brak klucza dla dokumentu {doc}")
+        elif not any(k["cls"] in ("P", "I") and k["status"] == "introduced" for k in keyd[doc].values()):
+            errors.append(f"key: dokument {doc} nie ma żadnego wprowadzonego błędu P lub I")
 
     runsd = {}
     for r in runs:
@@ -279,6 +288,8 @@ def verdict(s, ci, authors, data_ok):
             return "INCONCLUSIVE_DATA"
         ok = all(p >= -th["precision_margin"] for p in precs) and all(c <= th["cost_ratio"] for c in costs)
         return "PRACTICAL_ADVANTAGE" if ok else "ADVANTAGE_UNACCEPTABLE"
+    if both:  # przewaga w obu kierunkach, ale CI efektu łącznego obejmuje 0
+        return "INCONCLUSIVE"
     if any(x >= th["practical"] for x in dirs) or abs(s["asym"]) >= th["practical"]:
         return "ASYMMETRY"
     if -th["equivalence"] <= ci[0] and ci[1] <= th["equivalence"]:
