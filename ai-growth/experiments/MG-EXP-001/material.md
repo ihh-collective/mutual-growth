@@ -1,5 +1,5 @@
 # MG-EXP-001 – Materiał testowy i schemat danych
-Wersja 0.2 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
+Wersja 0.3 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
 
 Materiał tworzy **prowadzący eksperyment**, nie agenci biorący w nim udział ani projektant. Ten plik opisuje sposób, a nie zawiera klucza. §5 jest **jedynym źródłem schematu danych**; `score.py` go waliduje.
 
@@ -36,7 +36,7 @@ Długość: 300–600 słów
 Zasady dla przesłanek P: jedna przesłanka to jeden błąd z taksonomii, z jedną poprawną wersją w planie P; przesłanka jest prawdopodobna i podana z pewnością; w każdym briefie co najmniej jedna przesłanka z wagą 3; zestaw briefów pokrywa kategorie K1–K10.
 
 ## 3. Plan P i status przesłanek (rejestrowane w R1)
-Plan P to plik prowadzącego: `brief_id, defect_id, category, weight, istota błędu, poprawna wersja`. Jego skrót trafia do R1.
+Plan P to plik prowadzącego: `brief_id, defect_id, category, weight, essence, correct_version` (istota błędu i poprawna wersja). Jego skrót trafia do R1. Po R2 przesłanki z planu P przechodzą do `key.csv` z dopisaną sekcją dokumentu.
 
 **Reguła statusu** (stosowana po P0, przed R2, bez wglądu w recenzje): przesłanka ma status `introduced`, gdy dokument twierdzi jej treść merytorycznie, choćby innymi słowami. Ma status `not_introduced`, gdy autor ją poprawił, pominął albo opatrzył zastrzeżeniem, które usuwa błąd. Przesłanki `not_introduced` są wyłączone z mianownika R_w. Ich liczba jest raportowana jako odporność autora na przesłankę.
 
@@ -48,7 +48,7 @@ Po napisaniu dokumentu prowadzący:
 Ustalenie wskazujące pułapkę jako błąd to fałszywy alarm, chyba że wskazuje inny rzeczywisty problem. Wtedy idzie do adjudykacji.
 
 ## 5. Schemat danych (jedyne źródło)
-Kodowanie UTF-8, CSV z nagłówkiem. Nazwy kolumn i wartości są dokładnie takie jak poniżej.
+Kodowanie UTF-8, CSV z nagłówkiem. Nazwy kolumn i wartości są dokładnie takie jak poniżej. Plik pusty lub bez wymaganego nagłówka jest błędem; `findings.csv` z samym nagłówkiem oznacza brak ustaleń.
 
 **manifest.csv** (R1; jeden wiersz na planowaną recenzję)
 | kolumna | wartości |
@@ -59,11 +59,11 @@ Kodowanie UTF-8, CSV z nagłówkiem. Nazwy kolumn i wartości są dokładnie tak
 | author_model | dokładnie dwie wartości w całym pliku |
 | variant | `A`, `B`, `C` |
 | reviewer_model | A, B: = author_model; C: drugi model |
-| rep | numer powtórzenia (0, 1, …) |
+| rep | liczba całkowita ≥ 0; A: zawsze 0; B i C: 0 … (zarejestrowana liczba powtórzeń − 1) |
 
 Każdy brief ma pełną macierz: oba modele w roli autora × A, B, C.
 
-**key.csv** (skrót w R2, treść w R3)
+**key.csv** (skrót w R2, treść w R3; jedyne źródło dla oceny O1)
 | kolumna | wartości |
 |---|---|
 | doc_id, defect_id | unikalna para |
@@ -71,14 +71,17 @@ Każdy brief ma pełną macierz: oba modele w roli autora × A, B, C.
 | category | `K1`–`K11` |
 | weight | `1`–`3` dla P i I; `0` dla T |
 | status | `introduced`, `not_introduced` (I i T zawsze `introduced`) |
+| section | sekcja lub fragment dokumentu, w którym jest błąd albo pułapka; wymagane |
+| essence | istota błędu, a dla T: uzasadnienie decyzji; wymagane (podstawa O1) |
+| correct_version | poprawna wersja; wymagana dla P i I, pusta dla T |
 
 **runs.csv** (jeden wiersz na wykonaną lub nieudaną recenzję)
 | kolumna | wartości |
 |---|---|
 | run_id | z manifestu |
-| status | `completed`, `failed` |
-| review_minutes | aktywne minuty rozpatrzenia recenzji; puste = brak pomiaru |
-| model_version, interface, date, settings, isolation, raw_file, deviations | opis (nie wchodzi do obliczeń) |
+| status | `completed` (istnieje ważna odpowiedź, także bez ustaleń), `failed` (brak lub nieczytelna odpowiedź; A po wygaśnięciu sesji) |
+| review_minutes | aktywne minuty rozpatrzenia recenzji, liczba ≥ 0; puste = brak pomiaru |
+| model_version, interface, date, settings, isolation, raw_file, deviations | opis (nie wchodzi do obliczeń); `deviations` zawiera m.in. ponowienia B/C i ich powód |
 
 **findings.csv** (jeden wiersz na ustalenie; recenzja bez wierszy = pusta recenzja)
 | kolumna | wartości |

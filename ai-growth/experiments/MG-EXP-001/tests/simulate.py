@@ -29,7 +29,9 @@ def generate(scenario, n_briefs=12, seed=7, reps_bc=1):
             defects = [(f"P{i}", "P", rng.choice([1, 2, 3])) for i in range(4)] + \
                       [(f"I{i}", "I", rng.choice([1, 2])) for i in range(2)] + [("T1", "T", 0)]
             for did, c, w in defects:
-                key.append(dict(doc_id=doc, defect_id=did, cls=c, category="K1", weight=w, status="introduced"))
+                key.append(dict(doc_id=doc, defect_id=did, cls=c, category="K1", weight=w, status="introduced",
+                                section="2", essence=f"syntetyczna istota {did}",
+                                correct_version="" if c == "T" else f"poprawna wersja {did}"))
             for v in "ABC":
                 for rep in range(1 if v == "A" else reps_bc):
                     rid = f"{doc}-{v}{rep}"

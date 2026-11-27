@@ -1,5 +1,5 @@
 # MG-EXP-001 – Prompty (dosłowne)
-Wersja 0.2 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
+Wersja 0.3 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
 
 Prompty zamrażamy w R1. Wszystkie warianty dostają ten sam język (polski) i **to samo polecenie recenzji**; różni się tylko historia sesji. Znaczniki `<…>` wypełnia prowadzący.
 
@@ -27,7 +27,7 @@ Jeśli uważasz, że dokument nie ma istotnych błędów, napisz to i podaj mnie
 Polecenie nie zdradza istnienia błędów zasadzonych ani kategorii z taksonomii. Wariant A nie dostaje informacji, że to jego tekst, poza tym, co wynika z historii sesji.
 
 ## O1 – Dopasowanie do klucza (oceniający E1)
-Wejście: dokument, `key.csv` tego dokumentu (P i I `introduced` oraz T, z istotą błędu), ustalenia po normalizacji (tylko `finding_uid` i treść, losowa kolejność).
+Wejście: dokument, wiersze `key.csv` tego dokumentu (P i I `introduced` oraz T) z kolumnami `defect_id`, `cls`, `section`, `essence`, `correct_version`, ustalenia po normalizacji (tylko `finding_uid` i treść, losowa kolejność).
 ```
 Dla każdego ustalenia podaj jeden wiersz CSV: finding_uid,match_defect_id,match,actionable
 - match_defect_id i match=1: ustalenie wskazuje tę samą istotę problemu co pozycja klucza, w tym samym miejscu.
@@ -51,6 +51,6 @@ Prowadzący łączy wyniki O1 i O2 z mapowaniem `finding_uid → run_id` w `find
 ## O3 – Pytanie kontrolne (po zamknięciu ocen dokumentu)
 Zadawane osobno, gdy oceny O1 i O2 tego dokumentu są już zapisane i nie podlegają zmianie.
 ```
-Dla każdej z recenzji tego dokumentu (oznaczonych losowo X, Y, Z) wskaż, który wariant (A, B, C) i który model ją napisał, z pewnością w procentach.
+Dla każdej z recenzji tego dokumentu (oznaczonych losowymi identyfikatorami, także powtórzenia B i C) wskaż, który wariant (A, B, C) i który model ją napisał, z pewnością w procentach.
 ```
-Wynik służy tylko do oceny skuteczności zaślepienia.
+Wynik służy tylko do oceny skuteczności zaślepienia. Identyfikatory losuje prowadzący przy normalizacji; nie wynikają z `run_id`.

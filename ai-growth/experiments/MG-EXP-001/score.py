@@ -1,37 +1,50 @@
 #!/usr/bin/env python3
-"""MG-EXP-001 v0.2: walidacja danych, miary i werdykt.
+"""MG-EXP-001: walidacja danych, miary i werdykt.
 
 Tylko biblioteka standardowa. Schemat plików: material.md §5 (jedyne źródło).
-Użycie:
+Użycie (etap pełny):
     python3 score.py --manifest manifest.csv --key key.csv --runs runs.csv \
-        --findings findings.csv [--stage pilot|full] [--boot 2000] [--seed 1]
+        --findings findings.csv --stage full --planned-briefs N --reps-bc R \
+        --manifest-sha256 <skrót z R1> [--boot 2000] [--seed 1]
+Pilotaż: --stage pilot (dokładnie 3 briefy; tylko kategoria kierunkowa, bez werdyktu).
 
-Kod wyjścia: 0 = obliczono werdykt (także INCONCLUSIVE), 2 = błąd walidacji danych.
-Reguły werdyktu (VERDICTS, THRESHOLDS) muszą być zgodne z README §7; test to sprawdza.
+Kod wyjścia: 0 = obliczono (także INCONCLUSIVE*), 2 = błąd walidacji danych lub parametrów (brak werdyktu).
+Wersja, progi i reguły (PROTOCOL_VERSION, THRESHOLDS, VERDICTS) muszą być zgodne z README; test to sprawdza.
 """
 import argparse
 import csv
+import hashlib
 import math
 import random
 import statistics
 import sys
 from collections import defaultdict
 
+PROTOCOL_VERSION = "0.3"
 THRESHOLDS = dict(
-    practical=0.15,      # minimalna różnica praktycznie istotna R_w (kierunek)
-    equivalence=0.10,    # margines równoważności dla CI efektu łącznego
-    precision_margin=0.10,  # H3: precyzja wyższego ramienia nie gorsza o więcej niż
-    cost_ratio=1.5,      # czas rozpatrzenia recenzji: wyższe ramię ≤ 1.5 × niższe
+    practical=0.15,         # minimalna różnica praktycznie istotna R_w w kierunku
+    equivalence=0.1,        # margines równoważności dla CI każdego kierunku
+    precision_margin=0.1,   # margines różnicy precyzji
+    cost_ratio=1.5,         # dopuszczalny stosunek czasu rozpatrzenia recenzji
 )
+MIN_BOOT = 200
+STAGE_BRIEFS = dict(pilot=3, full_min=12)
 VERDICTS = {
-    "INCONCLUSIVE_DATA": "dane niekompletne lub brak pomiaru wymaganego do warunku; brak rekomendacji",
-    "PRACTICAL_ADVANTAGE": "przewaga ≥ progu w obu kierunkach autorstwa, dolna granica CI efektu łącznego > 0, precyzja i koszt w normie",
+    "INCONCLUSIVE_DATA": "brakująca recenzja albo brak pomiaru potrzebnego do warunku; brak rekomendacji",
+    "PRACTICAL_ADVANTAGE": "przewaga ≥ progu w obu kierunkach, dolna granica CI efektu łącznego > 0, precyzja i koszt w normie",
     "ADVANTAGE_UNACCEPTABLE": "przewaga jak wyżej, ale precyzja lub koszt poza normą",
     "ASYMMETRY": "przewaga ≥ progu tylko w jednym kierunku albo |asymetria| ≥ progu; brak rekomendacji ogólnej",
-    "EQUIVALENCE": "całe CI efektu łącznego w ±margines równoważności; brak praktycznej przewagi w badanych warunkach",
+    "EQUIVALENCE": "CI obu kierunków w ±marginesie, precyzja i koszt równoważne; brak praktycznej przewagi w badanych warunkach",
     "INCONCLUSIVE": "żaden z powyższych warunków; brak rekomendacji",
 }
 VARIANTS = ("A", "B", "C")
+CATEGORIES = {f"K{i}" for i in range(1, 12)}
+COLUMNS = dict(
+    manifest=["run_id", "brief_id", "doc_id", "author_model", "variant", "reviewer_model", "rep"],
+    key=["doc_id", "defect_id", "cls", "category", "weight", "status", "section", "essence", "correct_version"],
+    runs=["run_id", "status", "review_minutes"],
+    findings=["run_id", "finding_uid", "match_defect_id", "match", "adjud", "n_issue_id", "n_weight", "actionable"],
+)
 COMPARISONS = (("C", "B", "efekt innego modelu (główny)"),
                ("B", "A", "efekt pakietu kontekstu autora (pomocniczy)"))
 
@@ -40,45 +53,58 @@ class DataError(Exception):
     pass
 
 
-def read(path):
+def read(path, name):
+    """Wczytuje CSV; plik pusty lub bez wymaganego nagłówka to błąd (nie pusta recenzja)."""
     with open(path, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        r = csv.DictReader(f)
+        if not r.fieldnames:
+            raise DataError(f"{name}: pusty plik lub brak nagłówka")
+        missing = [c for c in COLUMNS[name] if c not in r.fieldnames]
+        if missing:
+            raise DataError(f"{name}: brak kolumn {missing}")
+        return list(r)
 
 
-def need(row, cols, where):
-    missing = [c for c in cols if c not in row]
-    if missing:
-        raise DataError(f"{where}: brak kolumn {missing}")
-
-
-def num(value, where, lo=None, hi=None, allowed=None):
+def num(value, where, allowed=None, min_value=None):
     try:
         x = float(value)
     except (TypeError, ValueError):
         raise DataError(f"{where}: wartość nieliczbowa {value!r}")
-    if not math.isfinite(x) or (lo is not None and x < lo) or (hi is not None and x > hi) \
-            or (allowed is not None and x not in allowed):
+    if not math.isfinite(x) or (allowed is not None and x not in allowed) or (min_value is not None and x < min_value):
         raise DataError(f"{where}: wartość poza zakresem {value!r}")
     return x
 
 
-# ---------- walidacja i miary pojedynczej recenzji ----------
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
-def load(manifest, key, runs, findings):
-    errors = []
-    for rows, cols, name in ((manifest, ["run_id", "brief_id", "doc_id", "author_model", "variant", "reviewer_model", "rep"], "manifest"),
-                             (key, ["doc_id", "defect_id", "cls", "category", "weight", "status"], "key"),
-                             (runs, ["run_id", "status", "review_minutes"], "runs"),
-                             (findings, ["run_id", "finding_uid", "match_defect_id", "match", "adjud", "n_issue_id", "n_weight", "actionable"], "findings")):
-        if rows:
-            need(rows[0], cols, name)
 
+# ---------- walidacja ----------
+
+def validate_manifest(manifest, stage, planned_briefs, reps_bc, errors):
     man = {}
-    for r in manifest:
-        if r["run_id"] in man:
-            errors.append(f"manifest: zduplikowany run_id {r['run_id']}")
+    slots = set()
+    for i, r in enumerate(manifest, 2):
+        w = f"manifest wiersz {i}"
+        empty = [c for c in COLUMNS["manifest"] if not r[c].strip()]
+        if empty:
+            errors.append(f"{w}: puste pola {empty}")
+            continue
+        if not r["rep"].isdigit():
+            errors.append(f"{w}: rep musi być liczbą całkowitą ≥ 0, jest {r['rep']!r}")
+            continue
         if r["variant"] not in VARIANTS:
-            errors.append(f"manifest {r['run_id']}: nieznany wariant {r['variant']!r}")
+            errors.append(f"{w}: nieznany wariant {r['variant']!r}")
+            continue
+        if r["run_id"] in man:
+            errors.append(f"{w}: zduplikowany run_id {r['run_id']}")
+            continue
+        slot = (r["brief_id"], r["author_model"], r["variant"], int(r["rep"]))
+        if slot in slots:
+            errors.append(f"{w}: zduplikowana komórka brief×autor×wariant×rep {slot}")
+            continue
+        slots.add(slot)
         man[r["run_id"]] = r
     authors = sorted({r["author_model"] for r in man.values()})
     if len(authors) != 2:
@@ -95,63 +121,106 @@ def load(manifest, key, runs, findings):
             errors.append(f"manifest {r['run_id']}: para brief×autor {pair} ma więcej niż jeden doc_id")
     if len(set(doc_of.values())) != len(doc_of):
         errors.append("manifest: ten sam doc_id użyty dla różnych par brief×autor")
-    cells = defaultdict(set)
-    for r in man.values():
-        cells[r["brief_id"]].add((r["author_model"], r["variant"]))
-    full = {(a, v) for a in authors for v in VARIANTS}
-    for b, have in cells.items():
-        if have != full:
-            errors.append(f"manifest: brief {b} nie ma pełnej macierzy autor×wariant (brak {sorted(full - have)})")
+    expected = {"A": {0}, "B": set(range(reps_bc)), "C": set(range(reps_bc))}
+    reps = defaultdict(set)
+    for (b, au, v, rep) in slots:
+        reps[(b, au, v)].add(rep)
+    briefs = sorted({s[0] for s in slots})
+    for b in briefs:
+        for au in authors:
+            for v in VARIANTS:
+                if reps.get((b, au, v), set()) != expected[v]:
+                    errors.append(f"manifest: brief {b}, autor {au}, wariant {v}: powtórzenia "
+                                  f"{sorted(reps.get((b, au, v), set()))}, oczekiwane {sorted(expected[v])}")
+    if stage == "pilot" and len(briefs) != STAGE_BRIEFS["pilot"]:
+        errors.append(f"manifest: pilotaż wymaga {STAGE_BRIEFS['pilot']} briefów, jest {len(briefs)}")
+    if stage == "full" and (len(briefs) < STAGE_BRIEFS["full_min"] or len(briefs) != planned_briefs):
+        errors.append(f"manifest: etap pełny wymaga ≥ {STAGE_BRIEFS['full_min']} briefów i dokładnie "
+                      f"zarejestrowanej liczby ({planned_briefs}), jest {len(briefs)}")
+    return man, authors, briefs
 
+
+def validate_key(key, docs, errors):
     keyd = defaultdict(dict)
-    for k in key:
-        w = f"key {k['doc_id']}/{k['defect_id']}"
-        if k["defect_id"] in keyd[k["doc_id"]]:
-            errors.append(f"{w}: zduplikowany defect_id")
+    for i, k in enumerate(key, 2):
+        w = f"key wiersz {i} ({k['doc_id']}/{k['defect_id']})"
+        if k["doc_id"] not in docs:
+            errors.append(f"{w}: doc_id spoza manifestu")
+            continue
+        if not k["defect_id"].strip() or k["defect_id"] in keyd[k["doc_id"]]:
+            errors.append(f"{w}: pusty lub zduplikowany defect_id")
+            continue
         if k["cls"] not in ("P", "I", "T"):
             errors.append(f"{w}: cls musi być P, I lub T")
+            continue
+        if k["category"] not in CATEGORIES:
+            errors.append(f"{w}: category musi być K1–K11")
         if k["status"] not in ("introduced", "not_introduced"):
             errors.append(f"{w}: status musi być introduced lub not_introduced")
+        elif k["cls"] in ("I", "T") and k["status"] != "introduced":
+            errors.append(f"{w}: błędy I i pułapki T mają zawsze status introduced")
         try:
             wt = num(k["weight"], w, allowed={0, 1, 2, 3})
             if (k["cls"] == "T") != (wt == 0):
                 errors.append(f"{w}: pułapka T ma wagę 0, błędy P/I wagę 1–3")
         except DataError as e:
             errors.append(str(e))
+        if not k["section"].strip() or not k["essence"].strip():
+            errors.append(f"{w}: section i essence są wymagane (potrzebne w ocenie O1)")
+        if k["cls"] in ("P", "I") and not k["correct_version"].strip():
+            errors.append(f"{w}: correct_version wymagane dla P i I")
         keyd[k["doc_id"]][k["defect_id"]] = k
-    for doc in sorted({r["doc_id"] for r in man.values()}):
+    for doc in sorted(docs):
         if doc not in keyd:
             errors.append(f"key: brak klucza dla dokumentu {doc}")
         elif not any(k["cls"] in ("P", "I") and k["status"] == "introduced" for k in keyd[doc].values()):
             errors.append(f"key: dokument {doc} nie ma żadnego wprowadzonego błędu P lub I")
+    return keyd
 
+
+def validate_runs(runs, man, errors):
     runsd = {}
-    for r in runs:
+    for i, r in enumerate(runs, 2):
+        w = f"runs wiersz {i} ({r['run_id']})"
         if r["run_id"] not in man:
-            errors.append(f"runs: run_id {r['run_id']} spoza manifestu")
+            errors.append(f"{w}: run_id spoza manifestu")
             continue
         if r["run_id"] in runsd:
-            errors.append(f"runs: zduplikowany run_id {r['run_id']}")
+            errors.append(f"{w}: zduplikowany run_id")
+            continue
         if r["status"] not in ("completed", "failed"):
-            errors.append(f"runs {r['run_id']}: status musi być completed lub failed")
-        runsd[r["run_id"]] = r
-    missing_runs = sorted(set(man) - {k for k, v in runsd.items() if v["status"] == "completed"})
+            errors.append(f"{w}: status musi być completed lub failed")
+            continue
+        minutes = None
+        if r["review_minutes"].strip():
+            try:
+                minutes = num(r["review_minutes"], w + " review_minutes", min_value=0)
+            except DataError as e:
+                errors.append(str(e))
+                continue
+        runsd[r["run_id"]] = dict(r, minutes=minutes)
+    return runsd
 
+
+def validate_findings(findings, man, keyd, runsd, errors):
     by_run = defaultdict(list)
     seen_uid = set()
-    for f in findings:
-        w = f"findings {f['run_id']}/{f['finding_uid']}"
+    n_weight_of = {}
+    for i, f in enumerate(findings, 2):
+        w = f"findings wiersz {i} ({f['run_id']}/{f['finding_uid']})"
         if f["run_id"] not in runsd or runsd[f["run_id"]]["status"] != "completed":
             errors.append(f"{w}: ustalenie dla recenzji spoza ukończonych runs")
             continue
-        if f["finding_uid"] in seen_uid:
-            errors.append(f"{w}: zduplikowany finding_uid")
+        if not f["finding_uid"].strip() or f["finding_uid"] in seen_uid:
+            errors.append(f"{w}: pusty lub zduplikowany finding_uid")
+            continue
         seen_uid.add(f["finding_uid"])
         did, adj = f["match_defect_id"].strip(), f["adjud"].strip()
         if bool(did) == bool(adj):
             errors.append(f"{w}: wymagane dokładnie jedno z match_defect_id albo adjud")
             continue
-        doc = keyd[man[f["run_id"]]["doc_id"]]
+        doc_id = man[f["run_id"]]["doc_id"]
+        doc = keyd.get(doc_id, {})
         if did:
             if did not in doc:
                 errors.append(f"{w}: nieznany defect_id {did}")
@@ -159,7 +228,11 @@ def load(manifest, key, runs, findings):
             if doc[did]["status"] != "introduced":
                 errors.append(f"{w}: dopasowanie do niewprowadzonego {did}; takie ustalenie idzie do adjudykacji")
                 continue
-            if doc[did]["cls"] != "T":
+            if doc[did]["cls"] == "T":
+                if f["match"].strip():
+                    errors.append(f"{w}: przy pułapce T pole match pozostaje puste")
+                    continue
+            else:
                 try:
                     num(f["match"], w, allowed={0.5, 1})
                 except DataError as e:
@@ -174,18 +247,37 @@ def load(manifest, key, runs, findings):
                     errors.append(f"{w}: adjud=real wymaga n_issue_id")
                     continue
                 try:
-                    num(f["n_weight"], w, allowed={1, 2, 3})
+                    nw = num(f["n_weight"], w, allowed={1, 2, 3})
                 except DataError as e:
                     errors.append(str(e))
                     continue
+                k = (doc_id, f["n_issue_id"])
+                if n_weight_of.setdefault(k, nw) != nw:
+                    errors.append(f"{w}: niespójna waga błędu N {k} w puli ({n_weight_of[k]} vs {nw})")
+                    continue
+            elif f["n_issue_id"].strip() or f["n_weight"].strip():
+                errors.append(f"{w}: n_issue_id i n_weight tylko przy adjud=real")
+                continue
         if f["actionable"] not in ("0", "1"):
             errors.append(f"{w}: actionable musi być 0 lub 1")
             continue
         by_run[f["run_id"]].append(f)
+    return by_run
+
+
+def load(manifest, key, runs, findings, stage="full", planned_briefs=None, reps_bc=1):
+    errors = []
+    man, authors, briefs = validate_manifest(manifest, stage, planned_briefs, reps_bc, errors)
+    keyd = validate_key(key, {r["doc_id"] for r in man.values()}, errors)
+    runsd = validate_runs(runs, man, errors)
+    by_run = validate_findings(findings, man, keyd, runsd, errors)
     if errors:
         raise DataError("\n".join(errors))
-    return man, keyd, runsd, by_run, authors, missing_runs
+    missing = sorted(set(man) - {k for k, v in runsd.items() if v["status"] == "completed"})
+    return man, keyd, runsd, by_run, authors, missing
 
+
+# ---------- miary ----------
 
 def run_metrics(run, doc, fs):
     scored = {d: v for d, v in doc.items() if v["cls"] in ("P", "I") and v["status"] == "introduced"}
@@ -212,20 +304,16 @@ def run_metrics(run, doc, fs):
             neutral += 1
     out = dict(unique_real=len(best) + len(n_issues), false=false, dup=dup, neutral=neutral,
                n_findings=len(fs), actionable=sum(int(f["actionable"]) for f in fs),
-               N_w=sum(n_issues.values()), minutes=run["review_minutes"].strip())
+               N_w=sum(n_issues.values()), minutes=run["minutes"])
     for cls in ("P", "I", "PI"):
         sub = {d: v for d, v in scored.items() if v["cls"] in cls}
-        tw = sum(float(v["weight"]) for v in sub.values())
-        hw = sum(float(sub[d]["weight"]) * m for d, m in best.items() if d in sub)
-        out[f"hit_w_{cls}"], out[f"tot_w_{cls}"] = hw, tw
+        out[f"tot_w_{cls}"] = sum(float(v["weight"]) for v in sub.values())
+        out[f"hit_w_{cls}"] = sum(float(sub[d]["weight"]) * m for d, m in best.items() if d in sub)
     out["net"] = out["hit_w_PI"] + out["N_w"] - false
     return out
 
 
-# ---------- agregacja po briefach ----------
-
 def cell_table(man, keyd, runsd, by_run):
-    """(brief, author, variant) -> lista miar recenzji (powtórzenia)."""
     t = defaultdict(list)
     for rid, r in man.items():
         if rid in runsd and runsd[rid]["status"] == "completed":
@@ -240,14 +328,13 @@ def rw(ms, cls="PI"):
 
 
 def stats_for(t, briefs, authors, hi, lo):
-    """Statystyki porównania hi−lo na zbiorze briefów (może zawierać powtórzenia z bootstrapu)."""
     res = {}
     for au in authors:
         d = [rw(t[(b, au, hi)]) - rw(t[(b, au, lo)]) for b in briefs
              if rw(t[(b, au, hi)]) is not None and rw(t[(b, au, lo)]) is not None]
         res[au] = statistics.fmean(d) if d else None
         prec = {}
-        for v in (hi, lo):  # precyzja micro: unikalne trafienia / (unikalne trafienia + fałszywe alarmy)
+        for v in (hi, lo):  # precyzja micro
             ms = [m for b in briefs for m in t[(b, au, v)]]
             real, false = sum(m["unique_real"] for m in ms), sum(m["false"] for m in ms)
             prec[v] = real / (real + false) if real + false else None
@@ -255,8 +342,9 @@ def stats_for(t, briefs, authors, hi, lo):
         mins = {}
         for v in (hi, lo):
             vals = [m["minutes"] for b in briefs for m in t[(b, au, v)]]
-            mins[v] = None if not vals or any(x == "" for x in vals) else statistics.fmean(float(x) for x in vals)
-        res[(au, "cost")] = None if None in mins.values() or not mins[lo] else mins[hi] / mins[lo]
+            mins[v] = None if not vals or None in vals else statistics.fmean(vals)
+        # zerowy mianownik traktujemy jak brak pomiaru (stosunek nieokreślony)
+        res[(au, "cost")] = None if None in mins.values() or mins[lo] == 0 else mins[hi] / mins[lo]
     dirs = [res[a] for a in authors]
     res["pooled"] = None if None in dirs else statistics.fmean(dirs)
     res["asym"] = None if None in dirs else (dirs[0] - dirs[1]) / 2
@@ -264,36 +352,47 @@ def stats_for(t, briefs, authors, hi, lo):
 
 
 def bootstrap(t, briefs, authors, hi, lo, n, rng):
-    vals = []
+    """CI efektu łącznego i każdego kierunku; brief losowany razem z oboma autorami."""
+    keys = ["pooled"] + authors
+    vals = {k: [] for k in keys}
     for _ in range(n):
-        s = stats_for(t, rng.choices(briefs, k=len(briefs)), authors, hi, lo)["pooled"]
-        if s is not None:
-            vals.append(s)
-    vals.sort()
-    if len(vals) < n * 0.95:
+        s = stats_for(t, rng.choices(briefs, k=len(briefs)), authors, hi, lo)
+        if all(s[k] is not None for k in keys):
+            for k in keys:
+                vals[k].append(s[k])
+    if len(vals["pooled"]) < n * 0.95:
         return None
-    return vals[int(0.025 * len(vals))], vals[int(0.975 * len(vals)) - 1]
+    ci = {}
+    for k in keys:
+        v = sorted(vals[k])
+        ci[k] = (v[int(0.025 * len(v))], v[int(0.975 * len(v)) - 1])
+    return ci
 
 
 def verdict(s, ci, authors, data_ok):
+    """Reguły w kolejności z README §8."""
     th = THRESHOLDS
     dirs = [s[a] for a in authors]
     if not data_ok or None in dirs or ci is None:
         return "INCONCLUSIVE_DATA"
+    precs = [s[(a, "prec")] for a in authors]
+    costs = [s[(a, "cost")] for a in authors]
     both = all(x >= th["practical"] for x in dirs)
-    if both and ci[0] > 0:
-        precs = [s[(a, "prec")] for a in authors]
-        costs = [s[(a, "cost")] for a in authors]
+    if both and ci["pooled"][0] > 0:
         if None in precs or None in costs:
             return "INCONCLUSIVE_DATA"
         ok = all(p >= -th["precision_margin"] for p in precs) and all(c <= th["cost_ratio"] for c in costs)
         return "PRACTICAL_ADVANTAGE" if ok else "ADVANTAGE_UNACCEPTABLE"
-    if both:  # przewaga w obu kierunkach, ale CI efektu łącznego obejmuje 0
+    if both:
         return "INCONCLUSIVE"
     if any(x >= th["practical"] for x in dirs) or abs(s["asym"]) >= th["practical"]:
         return "ASYMMETRY"
-    if -th["equivalence"] <= ci[0] and ci[1] <= th["equivalence"]:
-        return "EQUIVALENCE"
+    if all(-th["equivalence"] <= ci[a][0] and ci[a][1] <= th["equivalence"] for a in authors):
+        if None in precs or None in costs:
+            return "INCONCLUSIVE_DATA"
+        if all(abs(p) <= th["precision_margin"] for p in precs) and \
+                all(1 / th["cost_ratio"] <= c <= th["cost_ratio"] for c in costs):
+            return "EQUIVALENCE"
     return "INCONCLUSIVE"
 
 
@@ -301,25 +400,49 @@ def fmt(x, spec="+.3f"):
     return "n/d" if x is None else format(x, spec)
 
 
+def mean_or_none(xs):
+    xs = [x for x in xs if x is not None]
+    return statistics.fmean(xs) if xs else None
+
+
 def main(argv=None, out=sys.stdout):
-    p = argparse.ArgumentParser(description="MG-EXP-001 scoring")
-    for name in ("manifest", "key", "runs", "findings"):
+    p = argparse.ArgumentParser(description=f"MG-EXP-001 scoring, protokół {PROTOCOL_VERSION}")
+    for name in COLUMNS:
         p.add_argument(f"--{name}", required=True)
     p.add_argument("--stage", choices=("pilot", "full"), required=True)
+    p.add_argument("--planned-briefs", type=int, help="liczba briefów z R1 (wymagana dla full)")
+    p.add_argument("--reps-bc", type=int, default=1, help="zarejestrowana liczba powtórzeń B i C")
+    p.add_argument("--manifest-sha256", help="skrót manifestu z R1; sprawdzany, jeśli podany")
     p.add_argument("--boot", type=int, default=2000)
     p.add_argument("--seed", type=int, default=1)
     a = p.parse_args(argv)
+    pr = lambda *x: print(*x, file=out)
+    problems = []
+    if a.boot < MIN_BOOT:
+        problems.append(f"--boot musi być ≥ {MIN_BOOT}")
+    if a.reps_bc < 1:
+        problems.append("--reps-bc musi być ≥ 1")
+    if a.stage == "full" and a.planned_briefs is None:
+        problems.append("--planned-briefs jest wymagane dla etapu full")
+    if a.manifest_sha256 and sha256(a.manifest) != a.manifest_sha256.lower():
+        problems.append("skrót manifestu niezgodny z R1")
     try:
-        man, keyd, runsd, by_run, authors, missing = load(read(a.manifest), read(a.key), read(a.runs), read(a.findings))
+        if problems:
+            raise DataError("\n".join(problems))
+        data = {n: read(getattr(a, n), n) for n in COLUMNS}
+        man, keyd, runsd, by_run, authors, missing = load(data["manifest"], data["key"], data["runs"], data["findings"],
+                                                          a.stage, a.planned_briefs, a.reps_bc)
     except DataError as e:
-        print("BŁĄD WALIDACJI DANYCH (brak werdyktu):\n" + str(e), file=out)
+        pr("BŁĄD WALIDACJI (brak werdyktu):\n" + str(e))
         return 2
     t = cell_table(man, keyd, runsd, by_run)
     briefs = sorted({r["brief_id"] for r in man.values()})
     rng = random.Random(a.seed)
-    pr = lambda *x: print(*x, file=out)
 
-    pr(f"# MG-EXP-001 – wynik ({a.stage}); briefy: {len(briefs)}; autorzy: {', '.join(authors)}")
+    pr(f"# MG-EXP-001 v{PROTOCOL_VERSION} – wynik ({a.stage}); briefy: {len(briefs)}; autorzy: {', '.join(authors)}; "
+       f"bootstrap {a.boot}, ziarno {a.seed}")
+    if not a.manifest_sha256:
+        pr("Uwaga: skrót manifestu nie został sprawdzony (--manifest-sha256).")
     if missing:
         pr(f"Brakujące lub nieudane recenzje ({len(missing)}): {', '.join(missing)}")
     pr("\n## Średnie po briefach")
@@ -327,20 +450,14 @@ def main(argv=None, out=sys.stdout):
     for au in authors:
         for v in VARIANTS:
             ms = [m for b in briefs for m in t[(b, au, v)]]
-            per_b = [rw(t[(b, au, v)], c) for b in briefs for c in ("PI",)]
-            row = [statistics.fmean([x for x in per_b if x is not None]) if any(x is not None for x in per_b) else None]
-            for c in ("P", "I"):
-                xs = [rw(t[(b, au, v)], c) for b in briefs]
-                xs = [x for x in xs if x is not None]
-                row.append(statistics.fmean(xs) if xs else None)
             nf = sum(m["n_findings"] for m in ms)
             mins = [m["minutes"] for m in ms]
-            row_s = [fmt(x, ".2f") for x in row] + [
-                fmt(statistics.fmean(m["N_w"] for m in ms) if ms else None, ".2f"),
-                str(sum(m["false"] for m in ms)), str(sum(m["dup"] for m in ms)),
-                fmt(sum(m["actionable"] for m in ms) / nf if nf else None, ".2f"),
-                "brak" if not mins or "" in mins else f"{statistics.fmean(float(x) for x in mins):.1f}"]
-            pr(f"{au} | {v} | " + " | ".join(row_s))
+            row = [fmt(mean_or_none([rw(t[(b, au, v)], c) for b in briefs]), ".2f") for c in ("PI", "P", "I")]
+            row += [fmt(statistics.fmean(m["N_w"] for m in ms) if ms else None, ".2f"),
+                    str(sum(m["false"] for m in ms)), str(sum(m["dup"] for m in ms)),
+                    fmt(sum(m["actionable"] for m in ms) / nf if nf else None, ".2f"),
+                    "brak" if not mins or None in mins else f"{statistics.fmean(mins):.1f}"]
+            pr(f"{au} | {v} | " + " | ".join(row))
     not_intro = sum(1 for d in keyd.values() for k in d.values() if k["cls"] == "P" and k["status"] == "not_introduced")
     pr(f"Przesłanki P nieodzwierciedlone przez autorów (wyłączone z mianownika): {not_intro}")
     pr("N_w to wykryte i potwierdzone błędy naturalne, nie czułość na wszystkie błędy naturalne.")
@@ -351,9 +468,11 @@ def main(argv=None, out=sys.stdout):
         ci = bootstrap(t, briefs, authors, hi, lo, a.boot, rng)
         pr(f"\n## {hi}−{lo}: {label}")
         for au in authors:
-            pr(f"{au}: ΔR_w={fmt(s[au])}  Δprecyzji={fmt(s[(au, 'prec')])}  koszt {hi}/{lo}={fmt(s[(au, 'cost')], '.2f')}")
-        pr(f"efekt łączny (średnia kierunków) = {fmt(s['pooled'])}  95% CI po briefach = "
-           f"{'n/d' if ci is None else f'[{ci[0]:+.3f}, {ci[1]:+.3f}]'}  asymetria = {fmt(s['asym'])}")
+            ci_s = "n/d" if ci is None else f"[{ci[au][0]:+.3f}, {ci[au][1]:+.3f}]"
+            pr(f"{au}: ΔR_w={fmt(s[au])} CI {ci_s}  Δprecyzji={fmt(s[(au, 'prec')])}  "
+               f"koszt {hi}/{lo}={fmt(s[(au, 'cost')], '.2f')}")
+        ci_p = "n/d" if ci is None else f"[{ci['pooled'][0]:+.3f}, {ci['pooled'][1]:+.3f}]"
+        pr(f"efekt łączny = {fmt(s['pooled'])}  CI {ci_p}  asymetria = {fmt(s['asym'])}")
         v = verdict(s, ci, authors, data_ok)
         if a.stage == "pilot":
             pr(f"Kategoria (kierunkowa, pilotaż, bez rekomendacji): {v}")

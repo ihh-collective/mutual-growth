@@ -16,13 +16,22 @@ sys.path.insert(0, HERE)
 import score  # noqa: E402
 import simulate  # noqa: E402
 
+FULL = 12
 
-def run(data, stage="full", extra=()):
+
+def run(data, stage="full", planned=FULL, extra=(), raw=None):
+    """raw: {nazwa_pliku: treść} nadpisuje wygenerowany plik (np. pusty)."""
     with tempfile.TemporaryDirectory() as d:
         p = simulate.write(data, d)
+        for name, text in (raw or {}).items():
+            with open(p[name], "w", encoding="utf-8") as f:
+                f.write(text)
+        args = ["--manifest", p["manifest"], "--key", p["key"], "--runs", p["runs"], "--findings", p["findings"],
+                "--stage", stage, "--boot", "300"]
+        if stage == "full" and planned is not None:
+            args += ["--planned-briefs", str(planned)]
         out = io.StringIO()
-        code = score.main(["--manifest", p["manifest"], "--key", p["key"], "--runs", p["runs"],
-                           "--findings", p["findings"], "--stage", stage, "--boot", "300", *extra], out=out)
+        code = score.main(args + list(extra), out=out)
         return code, out.getvalue()
 
 
@@ -32,48 +41,164 @@ def verdicts(text):
 
 class Scenarios(unittest.TestCase):
     def test_cross_effect(self):
-        code, out = run(simulate.generate("cross"))
-        self.assertEqual(code, 0)
+        code, out = run(simulate.generate("cross", n_briefs=FULL))
+        self.assertEqual(code, 0, out)
         self.assertEqual(verdicts(out)[0], "PRACTICAL_ADVANTAGE")
 
     def test_fresh_eyes_only(self):
-        code, out = run(simulate.generate("fresh"))
-        v = verdicts(out)
+        v = verdicts(run(simulate.generate("fresh", n_briefs=FULL))[1])
         self.assertNotIn(v[0], ("PRACTICAL_ADVANTAGE", "ADVANTAGE_UNACCEPTABLE"))
         self.assertEqual(v[1], "PRACTICAL_ADVANTAGE")
 
     def test_reviewer_quality_is_not_cross_effect(self):
-        code, out = run(simulate.generate("quality"))
-        self.assertEqual(verdicts(out)[0], "ASYMMETRY")
+        self.assertEqual(verdicts(run(simulate.generate("quality", n_briefs=FULL))[1])[0], "ASYMMETRY")
 
     def test_pilot_gives_no_recommendation(self):
-        code, out = run(simulate.generate("cross"), stage="pilot")
+        code, out = run(simulate.generate("cross", n_briefs=3), stage="pilot")
+        self.assertEqual(code, 0, out)
         self.assertEqual(verdicts(out), [])
         self.assertIn("bez rekomendacji", out)
 
 
 class Validation(unittest.TestCase):
     def setUp(self):
-        self.d = simulate.generate("cross", n_briefs=4)
+        self.d = simulate.generate("cross", n_briefs=FULL)
 
-    def test_missing_arm_in_manifest(self):
+    def assertRejected(self, text=None, **kw):
+        code, out = run(self.d, **kw)
+        self.assertEqual(code, 2, out)
+        if text:
+            self.assertIn(text, out)
+
+    # --- manifest i etap ---
+    def test_missing_arm(self):
         self.d["manifest"] = [r for r in self.d["manifest"] if not (r["brief_id"] == "b01" and r["variant"] == "C")]
+        self.assertRejected("oczekiwane")
+
+    def test_second_a_for_same_pair(self):
+        self.d["manifest"].append(dict(self.d["manifest"][0], run_id="extraA"))
+        self.assertRejected("zduplikowana komórka")
+
+    def test_a_with_rep_other_than_zero(self):
+        next(r for r in self.d["manifest"] if r["variant"] == "A")["rep"] = 1
+        self.assertRejected("oczekiwane [0]")
+
+    def test_negative_rep(self):
+        self.d["manifest"][1]["rep"] = -1
+        self.assertRejected("rep musi być")
+
+    def test_undeclared_bc_repetition(self):
+        r = next(r for r in self.d["manifest"] if r["variant"] == "B")
+        self.d["manifest"].append(dict(r, run_id=r["run_id"] + "-r1", rep=1))
+        self.assertRejected("oczekiwane [0]")
+
+    def test_declared_bc_repetitions_accepted(self):
+        d = simulate.generate("cross", n_briefs=FULL, reps_bc=2)
+        self.assertEqual(run(d, extra=("--reps-bc", "2"))[0], 0)
+        self.assertEqual(run(d)[0], 2)  # te same dane bez deklaracji powtórzeń
+
+    def test_empty_ids(self):
+        self.d["manifest"][2]["doc_id"] = ""
+        self.assertRejected("puste pola")
+
+    def test_full_stage_size(self):
+        self.assertRejected("etap pełny", planned=13)
+        self.assertEqual(run(simulate.generate("cross", n_briefs=4), planned=4)[0], 2)
+        self.assertRejected("--planned-briefs", planned=None)
+
+    def test_pilot_size(self):
+        self.assertEqual(run(simulate.generate("cross", n_briefs=4), stage="pilot")[0], 2)
+
+    def test_manifest_hash(self):
+        with tempfile.TemporaryDirectory() as d:
+            good = score.sha256(simulate.write(self.d, d)["manifest"])
+        self.assertEqual(run(self.d, extra=("--manifest-sha256", good))[0], 0)
+        self.assertRejected("skrót manifestu", extra=("--manifest-sha256", "0" * 64))
+
+    def test_third_model_as_c_reviewer(self):
+        next(r for r in self.d["manifest"] if r["variant"] == "C")["reviewer_model"] = "M3"
+        self.assertRejected("drugi autor")
+
+    def test_inconsistent_doc_id(self):
+        next(r for r in self.d["manifest"] if r["variant"] == "B")["doc_id"] = "inny-dokument"
+        self.d["key"] += [dict(k, doc_id="inny-dokument") for k in self.d["key"] if k["doc_id"] == "b00-M1"]
+        self.assertRejected("więcej niż jeden doc_id")
+
+    # --- klucz ---
+    def test_i_or_t_not_introduced(self):
+        for cls in ("I", "T"):
+            d = copy.deepcopy(self.d)
+            next(k for k in d["key"] if k["cls"] == cls)["status"] = "not_introduced"
+            code, out = run(d)
+            self.assertEqual(code, 2)
+            self.assertIn("zawsze status introduced", out)
+
+    def test_unknown_category_and_doc(self):
+        self.d["key"][0]["category"] = "K99"
+        self.d["key"].append(dict(self.d["key"][1], doc_id="nieznany"))
         code, out = run(self.d)
         self.assertEqual(code, 2)
-        self.assertIn("pełnej macierzy", out)
+        self.assertIn("K1–K11", out)
+        self.assertIn("doc_id spoza manifestu", out)
 
-    def test_failed_run_gives_inconclusive_data(self):
+    def test_key_needs_essence_for_o1(self):
+        self.d["key"][0]["essence"] = ""
+        self.assertRejected("essence")
+
+    def test_document_without_scorable_defects(self):
+        for k in self.d["key"]:
+            if k["doc_id"] == "b00-M1" and k["cls"] == "I":
+                k["cls"], k["weight"], k["correct_version"] = "T", 0, ""
+            if k["doc_id"] == "b00-M1" and k["cls"] == "P":
+                k["status"] = "not_introduced"
+        self.d["findings"] = [f for f in self.d["findings"]
+                              if not (f["run_id"].startswith("b00-M1") and f["match_defect_id"])]
+        self.assertRejected("żadnego wprowadzonego")
+
+    # --- runs: czas ---
+    def test_invalid_minutes(self):
+        for val in ("-5", "nan", "inf", "abc"):
+            d = copy.deepcopy(self.d)
+            for r in d["runs"]:
+                if "-C" in r["run_id"]:
+                    r["review_minutes"] = val
+            code, out = run(d)
+            self.assertEqual(code, 2, f"review_minutes={val}: {out[:200]}")
+
+    def test_missing_minutes_blocks_cost_condition(self):
+        for r in self.d["runs"]:
+            r["review_minutes"] = ""
+        code, out = run(self.d)
+        self.assertEqual(code, 0)
+        self.assertEqual(verdicts(out)[0], "INCONCLUSIVE_DATA")
+
+    def test_zero_denominator_is_missing_measurement(self):
+        for r in self.d["runs"]:
+            if "-B" in r["run_id"]:
+                r["review_minutes"] = "0"
+        self.assertEqual(verdicts(run(self.d)[1])[0], "INCONCLUSIVE_DATA")
+
+    def test_failed_run(self):
+        rid = self.d["runs"][0]["run_id"]
         self.d["runs"][0]["status"] = "failed"
-        self.d["findings"] = [f for f in self.d["findings"] if f["run_id"] != self.d["runs"][0]["run_id"]]
+        self.d["findings"] = [f for f in self.d["findings"] if f["run_id"] != rid]
         code, out = run(self.d)
         self.assertEqual(code, 0)
         self.assertTrue(all(v == "INCONCLUSIVE_DATA" for v in verdicts(out)))
 
+    # --- findings ---
     def test_empty_review_is_valid_zero(self):
         rid = self.d["runs"][0]["run_id"]
         self.d["findings"] = [f for f in self.d["findings"] if f["run_id"] != rid]
-        code, out = run(self.d)
-        self.assertEqual(code, 0)
+        self.assertEqual(run(self.d)[0], 0)
+
+    def test_findings_header_only_is_valid(self):
+        header = ",".join(score.COLUMNS["findings"]) + "\n"
+        self.assertEqual(run(self.d, raw={"findings": header})[0], 0)
+
+    def test_empty_or_bad_header_file_rejected(self):
+        self.assertRejected("pusty plik", raw={"findings": ""})
+        self.assertRejected("brak kolumn", raw={"findings": "run_id,cos\n"})
 
     def test_duplicates_do_not_inflate(self):
         rid = self.d["runs"][0]["run_id"]
@@ -81,80 +206,43 @@ class Validation(unittest.TestCase):
         self.assertTrue(base)
         m0 = self._metrics(rid)
         for i, f in enumerate(base * 3):
-            g = copy.deepcopy(f)
-            g["finding_uid"] = f"dup{i}"
-            self.d["findings"].append(g)
+            self.d["findings"].append(dict(f, finding_uid=f"dup{i}"))
         m1 = self._metrics(rid)
-        self.assertEqual(m0["unique_real"], m1["unique_real"])
-        self.assertEqual(m0["hit_w_PI"], m1["hit_w_PI"])
+        self.assertEqual((m0["unique_real"], m0["hit_w_PI"]), (m1["unique_real"], m1["hit_w_PI"]))
         self.assertEqual(m1["dup"], m0["dup"] + 3 * len(base))
 
     def _metrics(self, rid):
-        as_csv = {k: [{c: str(v) for c, v in r.items()} for r in rows] for k, rows in self.d.items()}
-        man, keyd, runsd, by_run, _, _ = score.load(as_csv["manifest"], as_csv["key"], as_csv["runs"], as_csv["findings"])
+        c = {k: [{a: str(v) for a, v in r.items()} for r in rows] for k, rows in self.d.items()}
+        man, keyd, runsd, by_run, _, _ = score.load(c["manifest"], c["key"], c["runs"], c["findings"], "full", FULL, 1)
         return score.run_metrics(runsd[rid], keyd[man[rid]["doc_id"]], by_run[rid])
 
     def test_unknown_defect_id(self):
         self.d["findings"][0]["match_defect_id"] = "P99"
-        code, out = run(self.d)
-        self.assertEqual(code, 2)
-        self.assertIn("nieznany defect_id", out)
+        self.assertRejected("nieznany defect_id")
 
     def test_match_to_not_introduced_premise(self):
         f = next(x for x in self.d["findings"] if x["match_defect_id"] == "P0")
         doc = next(r["doc_id"] for r in self.d["manifest"] if r["run_id"] == f["run_id"])
         next(k for k in self.d["key"] if k["doc_id"] == doc and k["defect_id"] == "P0")["status"] = "not_introduced"
-        code, out = run(self.d)
-        self.assertEqual(code, 2)
-        self.assertIn("niewprowadzonego", out)
+        self.assertRejected("niewprowadzonego")
 
     def test_location_only_match_rejected(self):
-        f = next(x for x in self.d["findings"] if x["match_defect_id"].startswith("P"))
-        f["match"] = 0
-        code, out = run(self.d)
-        self.assertEqual(code, 2)
+        next(x for x in self.d["findings"] if x["match_defect_id"].startswith("P"))["match"] = 0
+        self.assertRejected("adjudykacja")
 
-    def test_missing_minutes_blocks_cost_condition(self):
-        for r in self.d["runs"]:
-            r["review_minutes"] = ""
-        code, out = run(self.d)
-        self.assertEqual(code, 0)
-        self.assertNotIn("WERDYKT: PRACTICAL_ADVANTAGE", out)
-
-    def test_single_author_rejected(self):
-        self.d["manifest"] = [r for r in self.d["manifest"] if r["author_model"] == "M1"]
-        code, out = run(self.d)
-        self.assertEqual(code, 2)
+    def test_inconsistent_n_weight_in_pool(self):
+        f = next(x for x in self.d["findings"] if x["adjud"] == "real")
+        doc = next(r["doc_id"] for r in self.d["manifest"] if r["run_id"] == f["run_id"])
+        other = next(r["run_id"] for r in self.d["manifest"] if r["doc_id"] == doc and r["run_id"] != f["run_id"])
+        self.d["findings"].append(dict(f, run_id=other, finding_uid="n-conflict",
+                                       n_weight=3 if str(f["n_weight"]) != "3" else 1))
+        self.assertRejected("niespójna waga")
 
     def test_trap_with_other_real_problem_counts_as_real(self):
         rid = self.d["runs"][0]["run_id"]
-        self.d["findings"].append(dict(run_id=rid, finding_uid="trap-real", match_defect_id="", match="", adjud="real",
-                                       n_issue_id="N-new", n_weight=1, actionable=1))
+        self.d["findings"].append(dict(run_id=rid, finding_uid="trap-real", match_defect_id="", match="",
+                                       adjud="real", n_issue_id="N-new", n_weight=1, actionable=1))
         self.assertEqual(run(self.d)[0], 0)
-
-    def test_third_model_as_c_reviewer_rejected(self):
-        next(r for r in self.d["manifest"] if r["variant"] == "C")["reviewer_model"] = "M3"
-        code, out = run(self.d)
-        self.assertEqual(code, 2)
-        self.assertIn("drugi autor", out)
-
-    def test_inconsistent_doc_id_rejected(self):
-        next(r for r in self.d["manifest"] if r["variant"] == "B")["doc_id"] = "inny-dokument"
-        self.d["key"] += [dict(k, doc_id="inny-dokument") for k in self.d["key"] if k["doc_id"] == "b00-M1"]
-        code, out = run(self.d)
-        self.assertEqual(code, 2)
-        self.assertIn("więcej niż jeden doc_id", out)
-
-    def test_document_without_scorable_defects_rejected(self):
-        for k in self.d["key"]:
-            if k["doc_id"] == "b00-M1" and k["cls"] == "I":
-                k["cls"], k["weight"] = "T", 0
-            if k["doc_id"] == "b00-M1" and k["cls"] == "P":
-                k["status"] = "not_introduced"
-        self.d["findings"] = [f for f in self.d["findings"] if not (f["run_id"].startswith("b00-M1") and f["match_defect_id"])]
-        code, out = run(self.d)
-        self.assertEqual(code, 2)
-        self.assertIn("żadnego wprowadzonego", out)
 
 
 class VerdictRules(unittest.TestCase):
@@ -165,44 +253,65 @@ class VerdictRules(unittest.TestCase):
         return {"M1": d1, "M2": d2, "pooled": (d1 + d2) / 2, "asym": (d1 - d2) / 2,
                 ("M1", "prec"): prec[0], ("M2", "prec"): prec[1], ("M1", "cost"): cost[0], ("M2", "cost"): cost[1]}
 
+    def ci(self, pooled, m1=(-1, 1), m2=(-1, 1)):
+        return {"pooled": pooled, "M1": m1, "M2": m2}
+
     def v(self, s, ci, ok=True):
         return score.verdict(s, ci, self.AU, ok)
 
     def test_missing_data(self):
-        self.assertEqual(self.v(self.s(.3, .3), (.1, .4), ok=False), "INCONCLUSIVE_DATA")
-        self.assertEqual(self.v(self.s(.3, .3, cost=(None, 1.0)), (.1, .4)), "INCONCLUSIVE_DATA")
+        self.assertEqual(self.v(self.s(.3, .3), self.ci((.1, .4)), ok=False), "INCONCLUSIVE_DATA")
+        self.assertEqual(self.v(self.s(.3, .3, cost=(None, 1.0)), self.ci((.1, .4))), "INCONCLUSIVE_DATA")
+        self.assertEqual(self.v(self.s(.3, .3), None), "INCONCLUSIVE_DATA")
 
     def test_advantage(self):
-        self.assertEqual(self.v(self.s(.3, .2), (.1, .4)), "PRACTICAL_ADVANTAGE")
+        self.assertEqual(self.v(self.s(.3, .2), self.ci((.1, .4))), "PRACTICAL_ADVANTAGE")
 
     def test_advantage_unacceptable(self):
-        self.assertEqual(self.v(self.s(.3, .2, prec=(-.2, 0)), (.1, .4)), "ADVANTAGE_UNACCEPTABLE")
-        self.assertEqual(self.v(self.s(.3, .2, cost=(1.0, 2.0)), (.1, .4)), "ADVANTAGE_UNACCEPTABLE")
+        self.assertEqual(self.v(self.s(.3, .2, prec=(-.2, 0)), self.ci((.1, .4))), "ADVANTAGE_UNACCEPTABLE")
+        self.assertEqual(self.v(self.s(.3, .2, cost=(1.0, 2.0)), self.ci((.1, .4))), "ADVANTAGE_UNACCEPTABLE")
 
-    def test_both_directions_but_ci_includes_zero_is_inconclusive(self):
-        self.assertEqual(self.v(self.s(.3, .2), (-.02, .5)), "INCONCLUSIVE")
+    def test_both_directions_but_ci_includes_zero(self):
+        self.assertEqual(self.v(self.s(.3, .2), self.ci((-.02, .5))), "INCONCLUSIVE")
 
     def test_asymmetry(self):
-        self.assertEqual(self.v(self.s(.3, .0), (-.05, .3)), "ASYMMETRY")
-        self.assertEqual(self.v(self.s(.2, -.2), (-.05, .05)), "ASYMMETRY")
+        self.assertEqual(self.v(self.s(.3, .0), self.ci((-.05, .3))), "ASYMMETRY")
+        self.assertEqual(self.v(self.s(.2, -.2), self.ci((-.05, .05))), "ASYMMETRY")
 
-    def test_equivalence_and_inconclusive(self):
-        self.assertEqual(self.v(self.s(.02, -.01), (-.08, .09)), "EQUIVALENCE")
-        self.assertEqual(self.v(self.s(.05, .05), (-.12, .2)), "INCONCLUSIVE")
+    def test_equivalence_requires_both_directions(self):
+        eq = self.ci((-.05, .05), (-.08, .09), (-.07, .06))
+        self.assertEqual(self.v(self.s(.02, -.01), eq), "EQUIVALENCE")
+        # przeciwne efekty: CI łączne wąskie, ale kierunki poza marginesem (przykład z review)
+        masked = self.ci((-.01, .01), (.05, .23), (-.23, -.05))
+        self.assertEqual(self.v(self.s(.14, -.14), masked), "INCONCLUSIVE")
+
+    def test_equivalence_requires_precision_and_cost(self):
+        eq = self.ci((-.05, .05), (-.08, .09), (-.07, .06))
+        self.assertEqual(self.v(self.s(.02, -.01, prec=(.2, 0)), eq), "INCONCLUSIVE")
+        self.assertEqual(self.v(self.s(.02, -.01, cost=(.5, 1)), eq), "INCONCLUSIVE")
+        self.assertEqual(self.v(self.s(.02, -.01, cost=(None, 1)), eq), "INCONCLUSIVE_DATA")
+
+    def test_inconclusive(self):
+        self.assertEqual(self.v(self.s(.05, .05), self.ci((-.12, .2), (-.2, .3), (-.2, .3))), "INCONCLUSIVE")
 
 
 class Interface(unittest.TestCase):
-    def test_boot_both_syntaxes(self):
+    def test_boot_syntax_and_minimum(self):
         d = simulate.generate("cross", n_briefs=3)
-        self.assertEqual(run(d, extra=("--boot=200",))[0], 0)
-        self.assertEqual(run(d, extra=("--boot", "200"))[0], 0)
+        self.assertEqual(run(d, stage="pilot", extra=("--boot=200",))[0], 0)
+        self.assertEqual(run(d, stage="pilot", extra=("--boot", "200"))[0], 0)
+        self.assertEqual(run(d, stage="pilot", extra=("--boot", "5"))[0], 2)
 
     def test_readme_matches_code(self):
         readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+        self.assertIn(f"Wersja protokołu: {score.PROTOCOL_VERSION}", readme)
         for code in score.VERDICTS:
             self.assertTrue(f"`{code}`" in readme, f"README nie zawiera `{code}`")
         for name, value in score.THRESHOLDS.items():
             self.assertTrue(f"`{name}={value}`" in readme, f"README nie zawiera `{name}={value}`")
+        self.assertIn(f"`min_boot={score.MIN_BOOT}`", readme)
+        self.assertIn(f"pilotaż: {score.STAGE_BRIEFS['pilot']} briefy", readme)
+        self.assertIn(f"pełny: ≥ {score.STAGE_BRIEFS['full_min']}", readme)
 
 
 if __name__ == "__main__":
