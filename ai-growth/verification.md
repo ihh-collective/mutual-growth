@@ -8,7 +8,7 @@ Deklaracja agenta lub człowieka, że coś „działa lepiej”, jest hipotezą,
 - **D0 – obserwacja**: pojedyncze spostrzeżenie lub deklaracja, bez porównania.
 - **D1 – porównanie lokalne**: jedno porównanie z grupą kontrolną (bez metody lub bez pakietu) w jednym projekcie.
 - **D2 – powtórzone**: kilka porównań z kryteriami ustalonymi przed testem, w jednym projekcie lub na danych syntetycznych.
-- **D3 – replikacja niezależna**: wynik odtworzony przez niezależnego wykonawcę w odrębnej próbie według porównywalnego protokołu. Samo review nie jest replikacją.
+- **D3 – replikacja niezależna**: wynik odtworzony przez niezależnego wykonawcę w odrębnej próbie według porównywalnego protokołu. Samo review nie jest replikacją. Przy poufnych wynikach dowodem wykonania może być poświadczenie uprawnionego niezależnego recenzenta, który zweryfikował protokół, warunki, wynik i niezależność wykonawcy; poświadczenie nie zastępuje replikacji. Syntetyczna replikacja potwierdza tylko zakres faktycznie testowany. Gdy dowodów nie można bezpiecznie udostępnić, pozostaw niższy uzasadniony poziom i opisz ograniczenie.
 - **D4 – replikacja międzygeneracyjna**: spełniono D3 i niezależnie potwierdzono przenośność na innym modelu, u innego dostawcy lub w kolejnej generacji; zakres przenośności należy wskazać.
 
 Status kontrybucji w [KCP](../protocols/knowledge-contribution/README.md) podaje poziom dowodów. Metody na poziomie D0–D1 można udostępniać jako propozycje; nie opisujemy ich jako „sprawdzonych”.

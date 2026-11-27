@@ -27,5 +27,7 @@ Przenośny fundament współpracy ludzi i AI, niezależny od projektów, dostawc
 ## Review
 - [Ocena Claude Opus 5.5, 2026-11-27](reviews/2026-11-27-claude-opus-5-5.md)
 
+- [Uzgodnienia końcowe PR #1 i przypisanie historyczne](reviews/2026-11-27-pr1-agreements.md)
+
 ## Stan 2026-11-27
 Wersja robocza 0.1, do niezależnego review ludzi i agentów. Fundament pochodzi z kuczmysz/ihh-strategy; oryginały pozostają bez zmian. Repozytorium prywatne. Nie ustanowiono licencji, automatycznej synchronizacji ani technicznej polityki PR. Kolejne kroki: niezależne review, uzgodnienie praw i zasad governance, test integracji w projekcie oraz test KCP na danych syntetycznych. Nie wymagamy ujawniania projektów poufnych.

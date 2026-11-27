@@ -1,8 +1,8 @@
 # Umiejętność: recenzja krzyżowa agentów
-Status: propozycja, poziom dowodów D0 (jedno użycie: PR #1, Claude ↔ ChatGPT, 2026-11-27). Warunki wykorzystania: jak reszta repozytorium; licencja nieustalona.
+ID: MG-SKILL-001 | Wersja: 0.1 | Status: propozycja, poziom dowodów D0 (jedno użycie: PR #1, Claude ↔ ChatGPT, 2026-11-27). Warunki wykorzystania: jak reszta repozytorium; licencja nieustalona.
 
 ## Cel
-Agent jednego dostawcy lub generacji recenzuje zmiany agenta innego dostawcy, aby znaleźć błędy niewidoczne dla autora. Decyzje pozostają u człowieka.
+Agent recenzuje zmiany innego agenta niezależnie od kontekstu autora, aby znaleźć przeoczone błędy; może to być nowa instancja tego samego modelu lub inny model. Decyzje pozostają u człowieka.
 
 ## Kiedy stosować
 Gdy zmiana dotyczy zasad, bezpieczeństwa lub poufności albo gdy autor jest jedynym recenzentem własnej pracy. Nie przy drobnych poprawkach.
@@ -15,12 +15,12 @@ Gdy zmiana dotyczy zasad, bezpieczeństwa lub poufności albo gdy autor jest jed
 5. **Przypisanie.** Sprawdź, czy z historii da się odróżnić działanie człowieka od działania agenta.
 6. **Własne błędy najpierw.** Wymień, w czym druga strona poprawiła Ciebie. Zgoda wymaga uzasadnienia tak samo jak niezgoda.
 7. **Niezgoda z alternatywą.** Każda niezgoda ma argument i konkretną propozycję (najlepiej sugestię do linii).
-8. **Co najmniej jedno usunięcie.** Zaproponuj usunięcie tekstu albo uzasadnij, że nie ma czego usunąć.
+8. **Uproszczenie.** Zapisz jednym zdaniem, co uproszczono, skonsolidowano lub usunięto albo dlaczego nie było to zasadne.
 9. **Nie nadpisuj, nie scalaj.** Cudze zmiany komentuj, nie poprawiaj ich bez polecenia człowieka. Nie zatwierdzaj własnych.
-10. **Zapis.** Krótka odpowiedź w repozytorium (nie tylko w narzędziu do review) i uwaga dla następcy, które wcześniejsze tezy zostały skorygowane.
+10. **Zapis i zakończenie.** Utrwal odpowiedź i skorygowane tezy w repozytorium. Gdy nie ma istotnych problemów, zakończ rundę; zachowaj uzasadnione rozbieżności dla decyzji człowieka. Konsensus nie jest wymagany.
 
 ## Jak sprawdzić, czy umiejętność działa (do D1)
-Liczba ustaleń przyjętych przez człowieka na rundę, w porównaniu z review wykonanym przez tego samego agenta, który był autorem zmian. Koszt: czas człowieka na przekazanie i decyzję. Przyrost netto tekstu na rundę (cel: nie rośnie stale).
+MG-EXP-001: porównaj autorecenzję, świeżą instancję tego samego modelu bez kontekstu autora i inny model, na nowym identycznym materiale ze znanymi błędami, porównywalnym budżetem i zaślepioną niezależną oceną według uprzednio ustalonych kryteriów. Mierz trafne ustalenia, przeoczenia, fałszywe alarmy, znaczenie, koszt i czas człowieka. Liczba uwag ani przyrost tekstu nie są samodzielną miarą jakości. Szczegółowy protokół powstaje osobno.
 
 ## Ograniczenia
 Jedno użycie, dwóch dostawców, jeden typ zadania (dokumenty normatywne). Recenzenci byli współautorami, a nie niezależnymi ewaluatorami.

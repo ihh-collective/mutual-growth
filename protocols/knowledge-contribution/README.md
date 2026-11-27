@@ -9,6 +9,6 @@ Status: propozycja v0.1.
 
 ## Import i raport zwrotny
 7. Projekt, który przyjmuje wspólną metodę, wskazuje jej wersję i przegląda ją lokalnie; moderator potwierdza warunki wykorzystania.
-8. Po zastosowaniu projekt może przekazać uogólniony raport zwrotny (np. „zastosowano w 1 projekcie; wynik względem kontroli: lepiej / bez zmian / gorzej; warunki”) tą samą ścieżką co kontrybucję. Rozróżniamy raport deklarowany, recenzowany i niezależnie odtworzony. D3 wymaga niezależnego wykonania testu i dostatecznych uprawnionych dowodów protokołu, warunków, wyniku oraz niezależności wykonawcy. Można użyć syntetycznej replikacji lub poświadczenia uprawnionego niezależnego recenzenta, który zweryfikował wykonanie i niezależność, bez ujawniania projektu. Jeśli dowodów nie można udostępnić bezpiecznie, pozostawiamy niższy poziom i opisujemy ograniczenie.
+8. Po zastosowaniu projekt może przekazać uogólniony raport zwrotny (np. „zastosowano w 1 projekcie; wynik względem kontroli: lepiej / bez zmian / gorzej; warunki”) tą samą ścieżką co kontrybucję. Rozróżniamy raport deklarowany, recenzowany i niezależnie odtworzony; wymagania dowodowe określa wyłącznie [weryfikacja doskonalenia](../../ai-growth/verification.md).
 
 Nie ma automatycznej synchronizacji, eksportu logów ani dostępu zwrotnego do projektu. Przed publikacją należy uzgodnić licencję i uprawnienia.
