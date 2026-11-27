@@ -1,0 +1,4 @@
+# Uczestnictwo niezależnych projektów
+Status: propozycja v0.1.
+Projekt może być otwarty, partnerski, komercyjny, poufny lub wyłącznie odbiorcą. Poziom określa zakres widoczności, nie wartość uczestnika. Nie wymagamy rejestracji projektu ani ujawnienia jego istnienia. Korzystanie z dorobku zależy od udzielonych praw; karta nie jest licencją. Kontrybucje są dobrowolne. Nie powstaje automatyczna wspólność własności, przychodów, klientów ani kodu.
+Moderator to uprawniony człowiek, który ocenia prawa, poufność i zakres eksportu. Może sam przekazać uwagę bez udostępniania repozytorium projektu. Agent przygotowuje propozycję lokalnie; nie wysyła jej samodzielnie poza granicę projektu. Moderator nie może udzielić praw, których nie posiada. W razie wątpliwości zatrzymuje eksport.
