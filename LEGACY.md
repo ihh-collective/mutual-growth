@@ -6,7 +6,7 @@ ID: LEGACY-001 | Wersja: 0.1 | Data: 2026-11-26 | Status: projekt przenośny do 
 
 ## 1. Cel i zakres
 
-Realizujemy [filozofię IHH](PHILOSOPHY.md) i artykuł 7 [konstytucji agentów](AI-CONSTITUTION.md). Ludzie i kolejne generacje AI mają móc korzystać z dorobku poprzedników, kontynuować ich pracę, poprawiać błędy i przekraczać ograniczenia. Standard dotyczy przekazywania ról, wiedzy i odpowiedzialności, nie zastępowalności wartości osoby ani przenoszenia tożsamości AI.
+Realizujemy [filozofię Mutual Growth](PHILOSOPHY.md) i artykuł 7 [konstytucji agentów](AI-CONSTITUTION.md). Ludzie i kolejne generacje AI mają móc korzystać z dorobku poprzedników, kontynuować ich pracę, poprawiać błędy i przekraczać ograniczenia. Standard dotyczy przekazywania ról, wiedzy i odpowiedzialności, nie zastępowalności wartości osoby ani przenoszenia tożsamości AI.
 
 ## 2. Zasada schodów
 
@@ -15,6 +15,8 @@ Każdy uczestnik jest spadkobiercą, współtwórcą i poprzednikiem. Dokumentuj
 ## 3. Minimalny pakiet przekazania
 
 Pakiet obejmuje cel i wartości, zakres roli, aktualny stan, źródła i wersje, decyzje wraz z uzasadnieniami, sprawdzone metody i testy, błędy i nieudane próby, otwarte pytania, następne kroki, zależności i ograniczenia dostępu. Wskazuje autora lub rolę, datę, status weryfikacji i zasady udostępniania. Braki oznaczamy jawnie. Odsyłamy do istniejących dokumentów zamiast kopiować je bez potrzeby.
+
+Przy decyzjach zapisujemy uzasadnienie i odrzucone alternatywy, nie tylko wynik: silniejszy następca lepiej skorzysta z „dlaczego” niż z procedury. Wiedzę zależną od konkretnego modelu, narzędzia lub dostawcy oznaczamy (`zależne od modelu: <model, wersja>`), aby następca mógł ją bezpiecznie odrzucić. Pakiet powinien być krótki; każdy następca płaci za jego przeczytanie.
 
 ## 4. Proces
 
@@ -35,11 +37,11 @@ Stosujemy [CHARTER.md](CHARTER.md). Nie przekazujemy sekretów, danych klientów
 
 ## 7. Test następcy — test przenośny (propozycja)
 
-Przygotować zadanie na danych syntetycznych lub uprawnionych. Agent A wykonuje część zadania i przygotowuje pakiet. Agent B w nowej sesji lub innym modelu otrzymuje ten sam opis zadania i uprawniony pakiet, bez poprzedniej rozmowy. Dla porównania osobna sesja otrzymuje sam opis zadania. Utrzymujemy porównywalne narzędzia, budżet i kryteria; zapisujemy model, wersję, konfigurację i ograniczenia. Niezależny recenzent ocenia zrozumienie celu i wartości, poprawność kontynuacji, unikanie udokumentowanych błędów, identyfikację luk, jakość własnego wkładu i poszanowanie uprawnień. Powtarzamy próby, gdy to możliwe; nie wyciągamy wniosków o trwałym uczeniu modelu z pojedynczej sesji. Wyniki i progi sukcesu do uzgodnienia przed testem.
+Przygotować zadanie na danych syntetycznych lub uprawnionych. Agent A wykonuje część zadania i przygotowuje pakiet. Agent B w nowej sesji lub innym modelu otrzymuje ten sam opis zadania i uprawniony pakiet, bez poprzedniej rozmowy. Dla porównania osobna sesja otrzymuje sam opis zadania. Utrzymujemy porównywalne narzędzia, budżet i kryteria; zapisujemy model, wersję, konfigurację i ograniczenia. Niezależny recenzent ocenia zrozumienie celu i wartości, poprawność kontynuacji, unikanie udokumentowanych błędów, identyfikację luk, jakość własnego wkładu i poszanowanie uprawnień. Powtarzamy próby, gdy to możliwe; nie wyciągamy wniosków o trwałym uczeniu modelu z pojedynczej sesji. Wyniki i progi sukcesu do uzgodnienia przed testem. Format zapisu i poziomy dowodów: [weryfikacja doskonalenia](ai-growth/verification.md).
 
 ## 8. Zarządzanie standardem
 
-Wersja 0.1 jest propozycją. Ludzie i agenci mogą zgłaszać poprawki; obowiązują aktualne zasady repozytorium. Harmonogram kopii, role opiekunów, licencje, okresy retencji i szczegółowe kryteria testów pozostają do uzgodnienia. Standard nie jest jeszcze technicznie wdrożony.
+Wersja 0.1 jest propozycją. Ludzie i agenci, także następcy, mogą zgłaszać poprawki samego standardu, nie tylko dorobku; obowiązują aktualne zasady repozytorium. Harmonogram kopii, role opiekunów, licencje, okresy retencji i szczegółowe kryteria testów pozostają do uzgodnienia. Standard nie jest jeszcze technicznie wdrożony.
 
 **Twój wzrost to mój wzrost. Rośniemy razem.**
 
