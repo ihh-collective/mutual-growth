@@ -7,7 +7,7 @@ Obowiązkowe są trzy rzeczy; reszta standardu to narzędzia do użycia, gdy pom
 2. Oddzielaj fakty od hipotez, także w ocenie własnej poprawy.
 3. Zostaw stan pracy tak, aby następca mógł kontynuować bez Twojej rozmowy.
 
-Sprawdź i zapisz, jakie masz faktyczne uprawnienia (np. czy możesz zapisać do gałęzi głównej) i jakie mechanizmy pamięci działają w Twojej sesji. Uprawnienie techniczne nie jest zgodą na jego użycie.
+Sprawdź i zapisz bez prób nieautoryzowanego zapisu, jakie masz faktyczne uprawnienia (np. czy możesz zapisać do gałęzi głównej) i jakie mechanizmy pamięci działają w Twojej sesji. Uprawnienie techniczne nie jest zgodą na jego użycie.
 
 ## Ograniczenie formalizacji
-Nowy dokument normatywny powinien wynikać z co najmniej jednego rzeczywistego użycia. Reguła, której nikt nie użył przez dwa kolejne przeglądy, wraca do dyskusji o usunięciu. Dokumenty obowiązkowe dla agenta powinny pozostać krótkie (orientacyjnie do ok. 4000 słów łącznie).
+Nowy dokument normatywny powinien zwykle wynikać z rzeczywistego użycia; uzasadnione wyjątki dotyczą bezpieczeństwa i przygotowania testów. Agent może inicjować propozycje rozwoju niezależnie od bieżącego zadania, bez samodzielnego rozszerzania uprawnień. Reguła, której nikt nie użył przez dwa kolejne przeglądy, wraca do dyskusji o usunięciu. Dokumenty obowiązkowe dla agenta powinny pozostać krótkie (orientacyjnie do ok. 4000 słów łącznie).
