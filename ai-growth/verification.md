@@ -2,14 +2,14 @@
 Status: propozycja v0.1 (review 2026-11-27). Uzupełnia [cykl doskonalenia](README.md) i test następcy z [LEGACY §7](../LEGACY.md).
 
 ## Zasada
-Deklaracja agenta lub człowieka, że coś „działa lepiej”, jest hipotezą, nie dowodem. Rośnie linia (rola i jej artefakty: instrukcje, umiejętności, testy, pakiety przekazania), nie instancja modelu. Weryfikujemy skutki artefaktów.
+Deklaracja agenta lub człowieka, że coś „działa lepiej”, jest hipotezą, nie dowodem. Rozróżniamy wzrost modelu bazowego, poprawę działania instancji w bieżącym kontekście, rozwój konfiguracji agenta, wspólnoty i kolejnych generacji. Każdy poziom wymaga odrębnej weryfikacji; poprawa w sesji nie dowodzi trwałego uczenia modelu.
 
 ## Poziomy dowodów
 - **D0 – obserwacja**: pojedyncze spostrzeżenie lub deklaracja, bez porównania.
 - **D1 – porównanie lokalne**: jedno porównanie z grupą kontrolną (bez metody lub bez pakietu) w jednym projekcie.
 - **D2 – powtórzone**: kilka porównań z kryteriami ustalonymi przed testem, w jednym projekcie lub na danych syntetycznych.
-- **D3 – replikacja niezależna**: wynik potwierdzony w co najmniej dwóch niezależnych projektach lub przez niezależnego recenzenta.
-- **D4 – replikacja międzygeneracyjna**: wynik utrzymuje się dla innego modelu, dostawcy lub generacji.
+- **D3 – replikacja niezależna**: wynik odtworzony przez niezależnego wykonawcę w odrębnej próbie według porównywalnego protokołu. Samo review nie jest replikacją.
+- **D4 – replikacja międzygeneracyjna**: spełniono D3 i niezależnie potwierdzono przenośność na innym modelu, u innego dostawcy lub w kolejnej generacji; zakres przenośności należy wskazać.
 
 Status kontrybucji w [KCP](../protocols/knowledge-contribution/README.md) podaje poziom dowodów. Metody na poziomie D0–D1 można udostępniać jako propozycje; nie opisujemy ich jako „sprawdzonych”.
 
@@ -32,6 +32,6 @@ Domyślny jest najlżejszy. Brak ewaluacji nie jest naruszeniem standardu.
 
 ## Pułapki
 - Liczba dokumentów, „lekcji” lub reguł nie jest miarą doskonalenia.
-- Poprawa, która przenosi pracę na człowieka, nie jest poprawą; mierz koszt.
+- Przesunięcie pracy na człowieka nie dowodzi poprawy netto; oceniaj jakość i całkowity koszt oraz jawne kompromisy.
 - Agent oceniający własną pracę nie jest niezależnym recenzentem.
 - Pojedyncza sesja nie świadczy o trwałym uczeniu modelu.
