@@ -1,5 +1,5 @@
 # MG-EXP-001 – Materiał testowy i schemat danych
-Wersja 0.3 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
+Wersja 0.4 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
 
 Materiał tworzy **prowadzący eksperyment**, nie agenci biorący w nim udział ani projektant. Ten plik opisuje sposób, a nie zawiera klucza. §5 jest **jedynym źródłem schematu danych**; `score.py` go waliduje.
 
@@ -81,7 +81,8 @@ Każdy brief ma pełną macierz: oba modele w roli autora × A, B, C.
 | run_id | z manifestu |
 | status | `completed` (istnieje ważna odpowiedź, także bez ustaleń), `failed` (brak lub nieczytelna odpowiedź; A po wygaśnięciu sesji) |
 | review_minutes | aktywne minuty rozpatrzenia recenzji, liczba ≥ 0; puste = brak pomiaru |
-| model_version, interface, date, settings, isolation, raw_file, deviations | opis (nie wchodzi do obliczeń); `deviations` zawiera m.in. ponowienia B/C i ich powód |
+| raw_file | nazwa pliku surowej odpowiedzi; wymagana dla `completed` (przy `--raw-dir` plik musi istnieć) |
+| model_version, interface, date, settings, isolation, deviations | opis (nie wchodzi do obliczeń); `deviations` zawiera m.in. ponowienia B/C i ich powód |
 
 **findings.csv** (jeden wiersz na ustalenie; recenzja bez wierszy = pusta recenzja)
 | kolumna | wartości |
@@ -95,11 +96,19 @@ Każdy brief ma pełną macierz: oba modele w roli autora × A, B, C.
 | n_weight | `1`–`3`; wymagane przy `real` |
 | actionable | `1` (konkretna poprawka) lub `0` |
 
-Dokładnie jedno z pól `match_defect_id` albo `adjud` jest niepuste.
+Dokładnie jedno z pól `match_defect_id` albo `adjud` jest niepuste. Przy dopasowaniu `adjud`, `n_issue_id` i `n_weight` są puste; przy adjudykacji puste jest `match`.
+
+**mapping.csv** (normalizacja; trzyma prowadzący, oceniający go nie widzi)
+| kolumna | wartości |
+|---|---|
+| finding_uid | każdy `finding_uid` z `findings.csv` dokładnie raz |
+| run_id | zgodny z `findings.csv` |
+| raw_file | zgodny z `runs.csv` |
+| raw_item | pozycja w surowej odpowiedzi, np. `U3` |
 
 **costs.csv** (raportowane, poza werdyktem): `phase` (`material`, `sessions`, `normalization`, `matching`, `adjudication`, `control`), `person_role`, `minutes`, `notes`.
 
-Przykładowe pliki generuje `tests/simulate.py` (dane syntetyczne).
+Przykładowe pliki generuje `tests/simulate.py` (dane syntetyczne). Szablony próby suchej: `dry-run/templates/`.
 
 ## 6. Przykład spalony (do próby suchej, nie liczony)
 Ten przykład jest publiczny, więc żaden model, który czytał repozytorium, nie może być na nim oceniany. Służy tylko do sprawdzenia procedury, czasu i promptów.

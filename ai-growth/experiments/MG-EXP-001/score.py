@@ -7,6 +7,9 @@ Użycie (etap pełny):
         --findings findings.csv --stage full --planned-briefs N --reps-bc R \
         --manifest-sha256 <skrót z R1> [--boot 2000] [--seed 1]
 Pilotaż: --stage pilot (dokładnie 3 briefy; tylko kategoria kierunkowa, bez werdyktu).
+Próba sucha: --stage dry (dokładnie 1 brief; diagnostyka procedury, bez kategorii i werdyktu).
+Dla pilot/full analiza zarejestrowana wymaga --manifest-sha256 i jawnego --reps-bc; bez nich tylko z
+--diagnostic, a wynik jest oznaczony jako diagnostyczny.
 
 Kod wyjścia: 0 = obliczono (także INCONCLUSIVE*), 2 = błąd walidacji danych lub parametrów (brak werdyktu).
 Wersja, progi i reguły (PROTOCOL_VERSION, THRESHOLDS, VERDICTS) muszą być zgodne z README; test to sprawdza.
@@ -15,12 +18,13 @@ import argparse
 import csv
 import hashlib
 import math
+import os
 import random
 import statistics
 import sys
 from collections import defaultdict
 
-PROTOCOL_VERSION = "0.3"
+PROTOCOL_VERSION = "0.4"
 THRESHOLDS = dict(
     practical=0.15,         # minimalna różnica praktycznie istotna R_w w kierunku
     equivalence=0.1,        # margines równoważności dla CI każdego kierunku
@@ -28,7 +32,7 @@ THRESHOLDS = dict(
     cost_ratio=1.5,         # dopuszczalny stosunek czasu rozpatrzenia recenzji
 )
 MIN_BOOT = 200
-STAGE_BRIEFS = dict(pilot=3, full_min=12)
+STAGE_BRIEFS = dict(dry=1, pilot=3, full_min=12)
 VERDICTS = {
     "INCONCLUSIVE_DATA": "brakująca recenzja albo brak pomiaru potrzebnego do warunku; brak rekomendacji",
     "PRACTICAL_ADVANTAGE": "przewaga ≥ progu w obu kierunkach, dolna granica CI efektu łącznego > 0, precyzja i koszt w normie",
@@ -42,8 +46,9 @@ CATEGORIES = {f"K{i}" for i in range(1, 12)}
 COLUMNS = dict(
     manifest=["run_id", "brief_id", "doc_id", "author_model", "variant", "reviewer_model", "rep"],
     key=["doc_id", "defect_id", "cls", "category", "weight", "status", "section", "essence", "correct_version"],
-    runs=["run_id", "status", "review_minutes"],
+    runs=["run_id", "status", "review_minutes", "raw_file"],
     findings=["run_id", "finding_uid", "match_defect_id", "match", "adjud", "n_issue_id", "n_weight", "actionable"],
+    mapping=["finding_uid", "run_id", "raw_file", "raw_item"],
 )
 COMPARISONS = (("C", "B", "efekt innego modelu (główny)"),
                ("B", "A", "efekt pakietu kontekstu autora (pomocniczy)"))
@@ -54,15 +59,24 @@ class DataError(Exception):
 
 
 def read(path, name):
-    """Wczytuje CSV; plik pusty lub bez wymaganego nagłówka to błąd (nie pusta recenzja)."""
+    """Wczytuje CSV; plik pusty, bez wymaganego nagłówka, ze zduplikowanym nagłówkiem albo z wierszem
+    o innej liczbie pól to błąd. Sam nagłówek to poprawny plik bez wierszy."""
     with open(path, newline="", encoding="utf-8") as f:
         r = csv.DictReader(f)
         if not r.fieldnames:
             raise DataError(f"{name}: pusty plik lub brak nagłówka")
+        dup = sorted({c for c in r.fieldnames if r.fieldnames.count(c) > 1})
+        if dup:
+            raise DataError(f"{name}: zduplikowane kolumny nagłówka {dup}")
         missing = [c for c in COLUMNS[name] if c not in r.fieldnames]
         if missing:
             raise DataError(f"{name}: brak kolumn {missing}")
-        return list(r)
+        rows = []
+        for row in r:
+            if None in row or any(v is None for v in row.values()):
+                raise DataError(f"{name} linia {r.line_num}: liczba pól różna od nagłówka")
+            rows.append(row)
+        return rows
 
 
 def num(value, where, allowed=None, min_value=None):
@@ -132,8 +146,8 @@ def validate_manifest(manifest, stage, planned_briefs, reps_bc, errors):
                 if reps.get((b, au, v), set()) != expected[v]:
                     errors.append(f"manifest: brief {b}, autor {au}, wariant {v}: powtórzenia "
                                   f"{sorted(reps.get((b, au, v), set()))}, oczekiwane {sorted(expected[v])}")
-    if stage == "pilot" and len(briefs) != STAGE_BRIEFS["pilot"]:
-        errors.append(f"manifest: pilotaż wymaga {STAGE_BRIEFS['pilot']} briefów, jest {len(briefs)}")
+    if stage in ("dry", "pilot") and len(briefs) != STAGE_BRIEFS[stage]:
+        errors.append(f"manifest: etap {stage} wymaga {STAGE_BRIEFS[stage]} briefów, jest {len(briefs)}")
     if stage == "full" and (len(briefs) < STAGE_BRIEFS["full_min"] or len(briefs) != planned_briefs):
         errors.append(f"manifest: etap pełny wymaga ≥ {STAGE_BRIEFS['full_min']} briefów i dokładnie "
                       f"zarejestrowanej liczby ({planned_briefs}), jest {len(briefs)}")
@@ -191,6 +205,9 @@ def validate_runs(runs, man, errors):
         if r["status"] not in ("completed", "failed"):
             errors.append(f"{w}: status musi być completed lub failed")
             continue
+        if r["status"] == "completed" and not r["raw_file"].strip():
+            errors.append(f"{w}: ukończona recenzja wymaga raw_file (surowej odpowiedzi)")
+            continue
         minutes = None
         if r["review_minutes"].strip():
             try:
@@ -221,6 +238,12 @@ def validate_findings(findings, man, keyd, runsd, errors):
             continue
         doc_id = man[f["run_id"]]["doc_id"]
         doc = keyd.get(doc_id, {})
+        if did and (f["n_issue_id"].strip() or f["n_weight"].strip()):
+            errors.append(f"{w}: przy dopasowaniu do klucza n_issue_id i n_weight pozostają puste")
+            continue
+        if adj and f["match"].strip():
+            errors.append(f"{w}: przy adjudykacji pole match pozostaje puste")
+            continue
         if did:
             if did not in doc:
                 errors.append(f"{w}: nieznany defect_id {did}")
@@ -263,6 +286,31 @@ def validate_findings(findings, man, keyd, runsd, errors):
             continue
         by_run[f["run_id"]].append(f)
     return by_run
+
+
+def validate_mapping(mapping, findings, runsd):
+    """Mapowanie surowa odpowiedź → finding_uid musi być pełne i jednoznaczne (kontrola próby suchej)."""
+    errors = []
+    found = {f["finding_uid"]: f["run_id"] for f in findings}
+    seen = set()
+    for i, m in enumerate(mapping, 2):
+        w = f"mapping wiersz {i} ({m['finding_uid']})"
+        if m["finding_uid"] in seen:
+            errors.append(f"{w}: zduplikowany finding_uid")
+            continue
+        seen.add(m["finding_uid"])
+        if m["finding_uid"] not in found:
+            errors.append(f"{w}: brak w findings.csv")
+        elif found[m["finding_uid"]] != m["run_id"]:
+            errors.append(f"{w}: run_id różny od findings.csv")
+        if m["run_id"] in runsd and runsd[m["run_id"]]["raw_file"] != m["raw_file"]:
+            errors.append(f"{w}: raw_file różny od runs.csv")
+        if not m["raw_item"].strip():
+            errors.append(f"{w}: brak raw_item (np. U3)")
+    for uid in sorted(set(found) - seen):
+        errors.append(f"findings {uid}: brak w mapowaniu do surowej odpowiedzi")
+    if errors:
+        raise DataError("\n".join(errors))
 
 
 def load(manifest, key, runs, findings, stage="full", planned_briefs=None, reps_bc=1):
@@ -407,17 +455,26 @@ def mean_or_none(xs):
 
 def main(argv=None, out=sys.stdout):
     p = argparse.ArgumentParser(description=f"MG-EXP-001 scoring, protokół {PROTOCOL_VERSION}")
-    for name in COLUMNS:
+    for name in ("manifest", "key", "runs", "findings"):
         p.add_argument(f"--{name}", required=True)
-    p.add_argument("--stage", choices=("pilot", "full"), required=True)
+    p.add_argument("--mapping", help="mapping.csv: finding_uid → run_id → raw_file/raw_item (kontrola kompletności)")
+    p.add_argument("--stage", choices=("dry", "pilot", "full"), required=True)
     p.add_argument("--planned-briefs", type=int, help="liczba briefów z R1 (wymagana dla full)")
-    p.add_argument("--reps-bc", type=int, default=1, help="zarejestrowana liczba powtórzeń B i C")
-    p.add_argument("--manifest-sha256", help="skrót manifestu z R1; sprawdzany, jeśli podany")
+    p.add_argument("--reps-bc", type=int, help="zarejestrowana liczba powtórzeń B i C (wymagana dla pilot/full)")
+    p.add_argument("--manifest-sha256", help="skrót manifestu z R1 (wymagany dla pilot/full)")
+    p.add_argument("--diagnostic", action="store_true",
+                   help="pilot/full bez kontroli R1; wynik oznaczony jako diagnostyczny, nie jest analizą")
+    p.add_argument("--raw-dir", help="katalog surowych odpowiedzi; sprawdza istnienie plików raw_file")
     p.add_argument("--boot", type=int, default=2000)
     p.add_argument("--seed", type=int, default=1)
     a = p.parse_args(argv)
     pr = lambda *x: print(*x, file=out)
     problems = []
+    registered = a.stage in ("pilot", "full") and not a.diagnostic
+    if registered and (not a.manifest_sha256 or a.reps_bc is None):
+        problems.append("analiza pilot/full wymaga --manifest-sha256 i --reps-bc z R1 (albo jawnego --diagnostic)")
+    if a.reps_bc is None:
+        a.reps_bc = 1
     if a.boot < MIN_BOOT:
         problems.append(f"--boot musi być ≥ {MIN_BOOT}")
     if a.reps_bc < 1:
@@ -429,9 +486,16 @@ def main(argv=None, out=sys.stdout):
     try:
         if problems:
             raise DataError("\n".join(problems))
-        data = {n: read(getattr(a, n), n) for n in COLUMNS}
+        data = {n: read(getattr(a, n), n) for n in ("manifest", "key", "runs", "findings")}
         man, keyd, runsd, by_run, authors, missing = load(data["manifest"], data["key"], data["runs"], data["findings"],
                                                           a.stage, a.planned_briefs, a.reps_bc)
+        if a.mapping:
+            validate_mapping(read(a.mapping, "mapping"), data["findings"], runsd)
+        if a.raw_dir:
+            lost = [r["run_id"] for r in runsd.values() if r["status"] == "completed"
+                    and not os.path.isfile(os.path.join(a.raw_dir, r["raw_file"]))]
+            if lost:
+                raise DataError(f"runs: brak plików surowych odpowiedzi dla {lost}")
     except DataError as e:
         pr("BŁĄD WALIDACJI (brak werdyktu):\n" + str(e))
         return 2
@@ -439,9 +503,14 @@ def main(argv=None, out=sys.stdout):
     briefs = sorted({r["brief_id"] for r in man.values()})
     rng = random.Random(a.seed)
 
-    pr(f"# MG-EXP-001 v{PROTOCOL_VERSION} – wynik ({a.stage}); briefy: {len(briefs)}; autorzy: {', '.join(authors)}; "
-       f"bootstrap {a.boot}, ziarno {a.seed}")
-    if not a.manifest_sha256:
+    boot_info = "" if a.stage == "dry" else f"; bootstrap {a.boot}, ziarno {a.seed}"
+    pr(f"# MG-EXP-001 v{PROTOCOL_VERSION} – wynik ({a.stage}); briefy: {len(briefs)}; autorzy: {', '.join(authors)}{boot_info}")
+    if a.stage == "dry":
+        pr("PRÓBA SUCHA – diagnostyka procedury na spalonym briefie; brak wyniku badawczego.")
+        pr("Wartości liczbowe poniżej służą tylko sprawdzeniu przepływu danych i nie mają znaczenia dowodowego.")
+    elif a.diagnostic:
+        pr("DIAGNOSTYKA – bez kontroli parametrów R1; to nie jest zarejestrowana analiza.")
+    if a.stage != "dry" and not a.manifest_sha256:
         pr("Uwaga: skrót manifestu nie został sprawdzony (--manifest-sha256).")
     if missing:
         pr(f"Brakujące lub nieudane recenzje ({len(missing)}): {', '.join(missing)}")
@@ -462,7 +531,18 @@ def main(argv=None, out=sys.stdout):
     pr(f"Przesłanki P nieodzwierciedlone przez autorów (wyłączone z mianownika): {not_intro}")
     pr("N_w to wykryte i potwierdzone błędy naturalne, nie czułość na wszystkie błędy naturalne.")
 
+    if a.stage == "dry":
+        zero = sorted(rid for rid, r in runsd.items() if r["status"] == "completed" and not by_run.get(rid))
+        no_min = sorted(rid for rid, r in runsd.items() if r["status"] == "completed" and r["minutes"] is None)
+        pr("\n## Kontrola operatora (do zapisu w dzienniku próby suchej)")
+        pr(f"Recenzje bez ustaleń – potwierdź ważną odpowiedź w raw_file: {', '.join(zero) or 'brak'}")
+        pr(f"Recenzje bez pomiaru czasu: {', '.join(no_min) or 'brak'}")
+        pr(f"Brakujące lub nieudane recenzje: {', '.join(missing) or 'brak'}")
+        pr("Plików surowych odpowiedzi nie sprawdzono (--raw-dir)." if not a.raw_dir else "Pliki surowych odpowiedzi: obecne.")
+        pr("Mapowania nie sprawdzono (--mapping)." if not a.mapping else "Mapowanie surowe odpowiedzi → findings.csv: pełne i jednoznaczne.")
+        return 0
     data_ok = not missing
+    label_v = "WERDYKT (diagnostyczny, nieważny)" if a.diagnostic else "WERDYKT"
     for hi, lo, label in COMPARISONS:
         s = stats_for(t, briefs, authors, hi, lo)
         ci = bootstrap(t, briefs, authors, hi, lo, a.boot, rng)
@@ -477,7 +557,7 @@ def main(argv=None, out=sys.stdout):
         if a.stage == "pilot":
             pr(f"Kategoria (kierunkowa, pilotaż, bez rekomendacji): {v}")
         else:
-            pr(f"WERDYKT: {v} – {VERDICTS[v]}")
+            pr(f"{label_v}: {v} – {VERDICTS[v]}")
     pr("\nZałożenie interpretacji: średnia kierunków znosi różnicę jakości recenzentów tylko przy addytywności "
        "(brak interakcji autor×recenzent). Wynik dotyczy badanych modeli, wersji i warunków.")
     return 0

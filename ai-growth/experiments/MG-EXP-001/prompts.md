@@ -1,5 +1,5 @@
 # MG-EXP-001 – Prompty (dosłowne)
-Wersja 0.3 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
+Wersja 0.4 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
 
 Prompty zamrażamy w R1. Wszystkie warianty dostają ten sam język (polski) i **to samo polecenie recenzji**; różni się tylko historia sesji. Znaczniki `<…>` wypełnia prowadzący.
 

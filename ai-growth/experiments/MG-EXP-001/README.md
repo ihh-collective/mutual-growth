@@ -1,7 +1,7 @@
 # MG-EXP-001 – Skuteczność recenzji krzyżowej agentów
-Wersja protokołu: 0.3 | Status: projekt do review; **nie zarejestrowano, nie uruchomiono** | Dotyczy: [MG-SKILL-001](../../skills/cross-agent-review.md), [weryfikacja doskonalenia](../../verification.md)
+Wersja protokołu: 0.4 | Status: projekt; próba sucha przygotowana; **nie zarejestrowano, nie uruchomiono** | Dotyczy: [MG-SKILL-001](../../skills/cross-agent-review.md), [weryfikacja doskonalenia](../../verification.md)
 Agent: Anthropic / Claude Opus 5.5 | Action: Proposal | Projektant jest autorem MG-SKILL-001, więc ma konflikt interesów (§11).
-Historia: 0.2 i 0.3 odpowiadają na review ChatGPT w PR #4. Wersja 0.3: walidacja czasu, powtórzeń i liczebności, równoważność w obu kierunkach z warunkami precyzji i kosztu, reguły ponowień, losowe ID w O3, kolumny istoty w kluczu, wspólna wersja kodu i protokołu. Zakres eksperymentu bez zmian.
+Historia: 0.2–0.4 odpowiadają na review ChatGPT w PR #4. 0.3: walidacja czasu, powtórzeń i liczebności, równoważność w obu kierunkach, ponowienia, losowe ID w O3, kolumny istoty w kluczu. 0.4: decyzja o mocy (§4), tryb próby suchej, analiza zarejestrowana a diagnostyczna (§6), kontrola formatu CSV, pól warunkowych, surowych odpowiedzi i mapowania. Zakres eksperymentu bez zmian.
 
 ## 1. Pytanie
 Czy recenzja przez inny model (C) znajduje więcej istotnych błędów niż nowa instancja tego samego modelu (B) i autorecenzja (A), przy akceptowalnej precyzji i koszcie dla człowieka? Wynik dotyczy badanych par modeli, wersji i warunków, a nie modeli w ogóle.
@@ -32,13 +32,15 @@ Dla autora M1: C−B = (jakość M2 − jakość M1 jako recenzentów) + efekt k
 
 | Etap | Briefy (zestaw) | Recenzje | Rejestracja | Wynik |
 |---|---|---|---|---|
-| Próba sucha | 1 spalony ([material.md](material.md) §6) | 6 | brak | test procedury i pomiar kosztu |
+| Próba sucha | próba sucha: 1 brief, spalony ([material.md](material.md) §6) | 6 | brak | test procedury i pomiar kosztu, bez wyniku badawczego ([dry-run/](dry-run/README.md)) |
 | Pilotaż | pilotaż: 3 briefy, zestaw P | 18 | osobne R1–R3 | tylko kierunkowy, **bez rekomendacji**; kalibracja wariancji i kosztu |
 | Pełny | pełny: ≥ 12 briefów, zestaw F, rozłączny z P | 6 × liczba briefów (+ zarejestrowane powtórzenia B i C) | osobne R1–R3 | werdykt §8 |
 
 R1 każdego etapu rejestruje dokładną liczbę briefów i powtórzeń B/C; `score.py` odrzuca dane niezgodne z nimi (`--planned-briefs`, `--reps-bc`).
 
-**Ograniczenie mocy (symulacja, §8):** w skali 12–30 briefów eksperyment może wykazać **przewagę**, ale praktycznie nie może wykazać **równoważności** w obu kierunkach z marginesem ±0,10. Wynik C ≈ B najpewniej da `INCONCLUSIVE`, a nie rekomendację prostszej praktyki. Opcje do decyzji człowieka **przed R1** (nie są wdrożone): więcej zasadzonych błędów na dokument (mniejsza wariancja R_w), znacznie więcej briefów albo przyjęcie, że ten eksperyment nie będzie podstawą rekomendacji prostszej praktyki.
+**Ograniczenie mocy (symulacja, §8):** w skali 12–30 briefów eksperyment może wykazać **przewagę**, ale w symulacji nie wykazał **równoważności** w obu kierunkach z marginesem ±0,10. Symulacja nie dowodzi, że równoważność jest nieosiągalna w każdej konfiguracji.
+
+**Decyzja człowieka (2026-11-27): przyjmujemy ograniczoną moc** (wariant 3). Nie zwiększamy liczby briefów ani gęstości błędów. Wynik C ≈ B najpewniej da `INCONCLUSIVE`; to wartościowy wynik, ale nie podstawa rekomendacji prostszej praktyki. Pilotaż kalibruje wykonalność, koszt i wariancję, a nie rozstrzyga hipotez. Liczebność etapu pełnego ustalamy po pilotażu, przed jego R1. Progów nie zmieniamy po obejrzeniu wyników danego etapu.
 
 ## 5. Materiał
 Szczegóły i schemat danych: [material.md](material.md).
@@ -55,6 +57,8 @@ Klucz zależy od tekstu napisanego przez autora (I, T, status P), więc nie da s
 - **R3 – ujawnienie**: briefy, plan P, dokumenty, klucz i dane. Kontrola: `sha256sum -c hashes-R1.txt` i `sha256sum -c hashes-R2.txt`; skrót manifestu z R1 sprawdza `score.py --manifest-sha256`.
 
 Pilotaż i etap pełny mają osobne rejestracje i rozłączne zestawy briefów.
+
+**Analiza zarejestrowana a diagnostyczna.** Dla etapów `pilot` i `full` `score.py` wymaga skrótu manifestu z R1 (`--manifest-sha256`) i jawnej liczby powtórzeń (`--reps-bc`), a dla `full` także `--planned-briefs`. Bez nich uruchomienie jest możliwe tylko z `--diagnostic`. Wynik jest wtedy oznaczony jako diagnostyczny i nie jest analizą. Prowadzący przed analizą zarejestrowaną: (1) `sha256sum -c` dla `hashes-R1.txt` i `hashes-R2.txt`, (2) porównuje parametry wywołania z R1, (3) zapisuje polecenie, ziarno i wyjście w archiwum. Próba sucha (`--stage dry`) nie ma rejestracji i nie daje kategorii ani werdyktu.
 
 ## 7. Przebieg i ocena
 **Ponowienia.**
@@ -83,11 +87,11 @@ Pilotaż i etap pełny mają osobne rejestracje i rozłączne zestawy briefów.
 
 ### Polityka braków i walidacja
 `score.py` kończy się błędem walidacji (kod 2, brak werdyktu), gdy:
-- **pliki:** plik jest pusty, ma błędny nagłówek albo niezgodny skrót manifestu; sam nagłówek `findings.csv` to ważny brak ustaleń;
+- **pliki:** plik jest pusty, ma błędny lub zduplikowany nagłówek, wiersz o innej liczbie pól niż nagłówek albo niezgodny skrót manifestu; sam nagłówek `findings.csv` to ważny brak ustaleń; brak parametrów R1 w analizie zarejestrowanej;
 - **manifest:** puste ID, `rep` nie jest liczbą całkowitą ≥ 0, komórka brief×autor×wariant×rep się powtarza, A nie ma dokładnie `rep=0`, powtórzenia B/C są niezgodne z `--reps-bc`, liczba briefów jest niezgodna z etapem lub z `--planned-briefs`, autorów nie jest dokładnie dwóch, recenzent C nie jest drugim autorem, `doc_id` dla pary brief×autor jest niejednoznaczny;
 - **klucz:** `doc_id` spoza manifestu, kategoria spoza K1–K11, błąd I lub pułapka T ze statusem innym niż `introduced`, brak `section`/`essence` (lub `correct_version` dla P i I), dokument bez wprowadzonego błędu P lub I;
-- **recenzje i czas:** `review_minutes` ujemne, nieskończone, NaN albo nieliczbowe;
-- **ustalenia:** nieznane lub zduplikowane ID, dopasowanie do niewprowadzonej przesłanki, `match` spoza {0.5, 1}, niespójna waga błędu N w puli.
+- **recenzje i czas:** `review_minutes` ujemne, nieskończone, NaN albo nieliczbowe; ukończona recenzja bez `raw_file`; brak pliku surowej odpowiedzi (przy `--raw-dir`);
+- **ustalenia:** nieznane lub zduplikowane ID, dopasowanie do niewprowadzonej przesłanki, `match` spoza {0.5, 1}, niespójna waga błędu N w puli, niepuste pola, które przy danym rodzaju oceny muszą być puste (`match` przy adjudykacji; `n_issue_id`/`n_weight` przy dopasowaniu); przy `--mapping` ustalenie bez mapowania do surowej odpowiedzi albo mapowanie bez ustalenia.
 
 Recenzja `failed` lub brakująca daje `INCONCLUSIVE_DATA`. Puste `review_minutes` lub zerowy mianownik stosunku kosztu oznacza brak pomiaru: warunek kosztu nie jest oceniany, więc zamiast przewagi lub równoważności zwracamy `INCONCLUSIVE_DATA`. Brak pomiaru nigdy nie jest traktowany jako koszt nieakceptowalny.
 
@@ -132,4 +136,4 @@ W pilotażu skrypt podaje tylko kategorię kierunkową, bez werdyktu.
 - **Claude i ChatGPT** jako projektanci nie tworzą materiału, nie widzą klucza przed R3 i nie oceniają wyników. Projektant (Claude) jest autorem MG-SKILL-001 i modelem z jednego ramienia.
 
 ## 12. Stan
-Nie zarejestrowano, nie uruchomiono. Kolejność: review v0.3 → decyzja człowieka o ograniczeniu mocy (§4) → próba sucha → ewentualne poprawki → R1 pilotażu.
+Nie zarejestrowano, nie uruchomiono. Decyzja o mocy podjęta (§4). Następny krok: [próba sucha](dry-run/README.md) prowadzona przez człowieka → ewentualne poprawki procedury (nowa wersja protokołu) → R1 pilotażu.

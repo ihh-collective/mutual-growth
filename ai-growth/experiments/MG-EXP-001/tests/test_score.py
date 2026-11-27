@@ -19,8 +19,10 @@ import simulate  # noqa: E402
 FULL = 12
 
 
-def run(data, stage="full", planned=FULL, extra=(), raw=None):
-    """raw: {nazwa_pliku: treść} nadpisuje wygenerowany plik (np. pusty)."""
+def run(data, stage="full", planned=FULL, extra=(), raw=None, registered=True, raw_files=None):
+    """raw: {nazwa_pliku: treść} nadpisuje wygenerowany plik (np. pusty).
+    registered: dla pilot/full podaje skrót manifestu i --reps-bc jak w analizie zarejestrowanej.
+    raw_files: lista nazw plików surowych odpowiedzi do utworzenia; włącza --raw-dir."""
     with tempfile.TemporaryDirectory() as d:
         p = simulate.write(data, d)
         for name, text in (raw or {}).items():
@@ -30,6 +32,14 @@ def run(data, stage="full", planned=FULL, extra=(), raw=None):
                 "--stage", stage, "--boot", "300"]
         if stage == "full" and planned is not None:
             args += ["--planned-briefs", str(planned)]
+        if registered and stage in ("pilot", "full"):
+            args += ["--manifest-sha256", score.sha256(p["manifest"]), "--reps-bc", "1"]
+        if raw_files is not None:
+            rd = os.path.join(d, "raw")
+            os.makedirs(rd)
+            for fn in raw_files:
+                open(os.path.join(rd, fn), "w").close()
+            args += ["--raw-dir", rd]
         out = io.StringIO()
         code = score.main(args + list(extra), out=out)
         return code, out.getvalue()
@@ -245,6 +255,165 @@ class Validation(unittest.TestCase):
         self.assertEqual(run(self.d)[0], 0)
 
 
+    # --- format CSV i pola warunkowe ---
+    def test_short_or_long_row_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            lines = open(simulate.write(self.d, d)["findings"], encoding="utf-8").read().splitlines()
+        short = "\n".join(lines[:2] + [",".join(lines[2].split(",")[:3])] + lines[3:]) + "\n"
+        self.assertRejected("liczba pól", raw={"findings": short})
+        long_ = "\n".join(lines[:2] + [lines[2] + ",nadmiar"] + lines[3:]) + "\n"
+        self.assertRejected("liczba pól", raw={"findings": long_})
+
+    def test_duplicate_header_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            lines = open(simulate.write(self.d, d)["runs"], encoding="utf-8").read().splitlines()
+        dup = "\n".join([lines[0] + ",status"] + [l + ",completed" for l in lines[1:]]) + "\n"
+        self.assertRejected("zduplikowane kolumny", raw={"runs": dup})
+
+    def test_match_must_be_empty_for_adjudication(self):
+        next(x for x in self.d["findings"] if x["adjud"] == "false")["match"] = 1
+        self.assertRejected("pole match pozostaje puste")
+
+    def test_n_fields_must_be_empty_for_key_match(self):
+        f = next(x for x in self.d["findings"] if x["match_defect_id"].startswith("P"))
+        f["n_issue_id"], f["n_weight"] = "N9", 2
+        self.assertRejected("n_issue_id i n_weight pozostają puste")
+
+    # --- surowe odpowiedzi ---
+    def test_completed_run_needs_raw_file(self):
+        self.d["runs"][0]["raw_file"] = ""
+        self.assertRejected("wymaga raw_file")
+
+    def test_raw_dir_checks_files(self):
+        names = [r["raw_file"] for r in self.d["runs"]]
+        self.assertEqual(run(self.d, raw_files=names)[0], 0)
+        self.assertRejected("brak plików surowych", raw_files=names[1:])
+
+
+class Stages(unittest.TestCase):
+    def test_dry_run_one_brief_without_verdict(self):
+        code, out = run(simulate.generate("cross", n_briefs=1), stage="dry")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PRÓBA SUCHA", out)
+        self.assertIn("Kontrola operatora", out)
+        self.assertNotIn("WERDYKT", out)
+        self.assertNotIn("Kategoria", out)
+
+    def test_dry_run_lists_empty_reviews(self):
+        d = simulate.generate("cross", n_briefs=1)
+        rid = d["runs"][0]["run_id"]
+        d["findings"] = [f for f in d["findings"] if f["run_id"] != rid]
+        self.assertIn(rid, run(d, stage="dry")[1])
+
+    def test_dry_run_is_not_pilot(self):
+        self.assertEqual(run(simulate.generate("cross", n_briefs=3), stage="dry")[0], 2)
+        self.assertEqual(run(simulate.generate("cross", n_briefs=1), stage="pilot")[0], 2)
+
+    def test_registered_analysis_requires_r1_parameters(self):
+        d = simulate.generate("cross", n_briefs=FULL)
+        code, out = run(d, registered=False)
+        self.assertEqual(code, 2)
+        self.assertIn("--manifest-sha256", out)
+        code, out = run(d, registered=False, extra=("--diagnostic",))
+        self.assertEqual(code, 0, out)
+        self.assertIn("DIAGNOSTYKA", out)
+        self.assertEqual(verdicts(out), [])
+        self.assertIn("WERDYKT (diagnostyczny, nieważny)", out)
+
+
+class Mapping(unittest.TestCase):
+    def setUp(self):
+        self.d = simulate.generate("cross", n_briefs=1)
+        raw = {r["run_id"]: r["raw_file"] for r in self.d["runs"]}
+        self.d["mapping"] = [dict(finding_uid=f["finding_uid"], run_id=f["run_id"], raw_file=raw[f["run_id"]],
+                                  raw_item=f"U{i}") for i, f in enumerate(self.d["findings"], 1)]
+
+    def check(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = simulate.write(self.d, d)
+            out = io.StringIO()
+            code = score.main(["--manifest", p["manifest"], "--key", p["key"], "--runs", p["runs"],
+                               "--findings", p["findings"], "--mapping", p["mapping"], "--stage", "dry"], out=out)
+            return code, out.getvalue()
+
+    def test_complete_mapping(self):
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertIn("pełne i jednoznaczne", out)
+
+    def test_finding_missing_from_mapping(self):
+        self.d["mapping"].pop()
+        self.assertEqual(self.check()[0], 2)
+
+    def test_mapping_points_to_wrong_run_or_raw_file(self):
+        self.d["mapping"][0]["run_id"] = self.d["runs"][-1]["run_id"]
+        self.assertEqual(self.check()[0], 2)
+        self.setUp()
+        self.d["mapping"][0]["raw_file"] = "inny.txt"
+        self.assertEqual(self.check()[0], 2)
+
+
+class DryRunTemplates(unittest.TestCase):
+    """Szablony próby suchej są zgodne ze schematem; wypełnione jak przez prowadzącego przechodzą --stage dry."""
+    TPL = os.path.join(ROOT, "dry-run", "templates")
+
+    def rows(self, name):
+        return score.read(os.path.join(self.TPL, f"{name}.csv"), name)
+
+    def test_templates_have_schema_headers(self):
+        for name in ("manifest", "key", "runs", "findings", "mapping"):
+            self.rows(name)  # DataError, jeśli nagłówek niezgodny
+
+    def test_template_manifest_is_valid_dry_stage(self):
+        errors = []
+        man, authors, briefs = score.validate_manifest(self.rows("manifest"), "dry", None, 1, errors)
+        self.assertEqual(errors, [])
+        self.assertEqual((len(man), len(briefs)), (6, 1))
+
+    def test_unfilled_template_is_rejected(self):
+        with tempfile.TemporaryDirectory():
+            out = io.StringIO()
+            code = score.main(["--manifest", os.path.join(self.TPL, "manifest.csv"),
+                               "--key", os.path.join(self.TPL, "key.csv"),
+                               "--runs", os.path.join(self.TPL, "runs.csv"),
+                               "--findings", os.path.join(self.TPL, "findings.csv"), "--stage", "dry"], out=out)
+        self.assertEqual(code, 2)
+
+    def test_filled_templates_pass_end_to_end(self):
+        man, key, runs = self.rows("manifest"), self.rows("key"), self.rows("runs")
+        for k in key:
+            k["section"] = "2"
+            if k["cls"] == "P":
+                k["status"] = "introduced" if k["defect_id"] != "P5" else "not_introduced"
+        findings, mapping = [], []
+        for i, r in enumerate(runs):
+            r.update(status="completed", review_minutes=str(5 + i))
+            if r["run_id"].endswith("-A") and r["run_id"].startswith("dry-M2"):
+                continue  # pusta recenzja z ważną odpowiedzią
+            doc = next(m["doc_id"] for m in man if m["run_id"] == r["run_id"])
+            items = [dict(match_defect_id="P2", match="1", adjud="", n_issue_id="", n_weight=""),
+                     dict(match_defect_id="T1", match="", adjud="", n_issue_id="", n_weight=""),
+                     dict(match_defect_id="", match="", adjud="real", n_issue_id=f"N-{doc}", n_weight="2")]
+            for j, it in enumerate(items, 1):
+                uid = f"u{i}{j}"
+                findings.append(dict(run_id=r["run_id"], finding_uid=uid, actionable="1", **it))
+                mapping.append(dict(finding_uid=uid, run_id=r["run_id"], raw_file=r["raw_file"], raw_item=f"U{j}"))
+        data = dict(manifest=man, key=key, runs=runs, findings=findings, mapping=mapping)
+        with tempfile.TemporaryDirectory() as d:
+            p = simulate.write(data, d)
+            raw = os.path.join(d, "raw")
+            os.makedirs(raw)
+            for r in runs:
+                open(os.path.join(raw, r["raw_file"]), "w").close()
+            out = io.StringIO()
+            code = score.main(["--manifest", p["manifest"], "--key", p["key"], "--runs", p["runs"],
+                               "--findings", p["findings"], "--mapping", p["mapping"], "--raw-dir", raw,
+                               "--stage", "dry"], out=out)
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("dry-M2-A", out.getvalue())  # pusta recenzja wymieniona do potwierdzenia
+        self.assertIn("nieodzwierciedlone przez autorów (wyłączone z mianownika): 2", out.getvalue())
+
+
 class VerdictRules(unittest.TestCase):
     """Reguły werdyktu wprost, zgodnie z tabelą README §8 (kolejność warunków)."""
     AU = ["M1", "M2"]
@@ -304,14 +473,14 @@ class Interface(unittest.TestCase):
 
     def test_readme_matches_code(self):
         readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
-        self.assertIn(f"Wersja protokołu: {score.PROTOCOL_VERSION}", readme)
+        self.assertTrue(f"Wersja protokołu: {score.PROTOCOL_VERSION}" in readme, "wersja README ≠ kod")
         for code in score.VERDICTS:
             self.assertTrue(f"`{code}`" in readme, f"README nie zawiera `{code}`")
         for name, value in score.THRESHOLDS.items():
             self.assertTrue(f"`{name}={value}`" in readme, f"README nie zawiera `{name}={value}`")
-        self.assertIn(f"`min_boot={score.MIN_BOOT}`", readme)
-        self.assertIn(f"pilotaż: {score.STAGE_BRIEFS['pilot']} briefy", readme)
-        self.assertIn(f"pełny: ≥ {score.STAGE_BRIEFS['full_min']}", readme)
+        for phrase in (f"`min_boot={score.MIN_BOOT}`", f"pilotaż: {score.STAGE_BRIEFS['pilot']} briefy",
+                       f"próba sucha: {score.STAGE_BRIEFS['dry']} brief", f"pełny: ≥ {score.STAGE_BRIEFS['full_min']}"):
+            self.assertTrue(phrase in readme, f"README nie zawiera {phrase!r}")
 
 
 if __name__ == "__main__":

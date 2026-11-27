@@ -37,7 +37,8 @@ def generate(scenario, n_briefs=12, seed=7, reps_bc=1):
                     rid = f"{doc}-{v}{rep}"
                     manifest.append(dict(run_id=rid, brief_id=bid, doc_id=doc, author_model=au, variant=v,
                                          reviewer_model=other[au] if v == "C" else au, rep=rep))
-                    runs.append(dict(run_id=rid, status="completed", review_minutes=rng.randint(6, 12)))
+                    runs.append(dict(run_id=rid, status="completed", review_minutes=rng.randint(6, 12),
+                                     raw_file=f"{rid}.txt"))
                     n = 0
                     for did, c, w in defects:
                         if c != "T" and rng.random() < q[(au, v)]:
