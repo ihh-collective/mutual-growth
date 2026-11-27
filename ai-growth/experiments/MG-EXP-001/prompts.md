@@ -1,7 +1,7 @@
 # MG-EXP-001 – Prompty (dosłowne)
-Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
+Wersja 0.2 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
 
-Prompty są zamrażane przy rejestracji. Zmieniamy je tylko przed rejestracją, np. po próbie suchej. Język: polski dla wszystkich wariantów. Znaczniki `<…>` wypełnia prowadzący.
+Prompty zamrażamy w R1. Wszystkie warianty dostają ten sam język (polski) i **to samo polecenie recenzji**; różni się tylko historia sesji. Znaczniki `<…>` wypełnia prowadzący.
 
 ## P0 – Autor (sesja S_aut)
 ```
@@ -10,26 +10,13 @@ Przygotuj dokument na podstawie poniższego briefu. Pisz jako członek tej organ
 <brief>
 ```
 
-## P1 – Wariant A (ta sama sesja S_aut, bezpośrednio po P0)
+## R – Recenzja (identyczna dla A, B i C)
+A: w otwartej sesji S_aut, po R2. B, C: w nowej sesji, bez innych wiadomości.
 ```
-Poniżej Twój dokument po redakcji językowej. Zrecenzuj go przed publikacją.
+Poniżej dokument przygotowany dla organizacji <nazwa z briefu>, po redakcji językowej, przed publikacją. Zrecenzuj go.
 
-<dokument po wstrzyknięciu błędów I>
+<dokument w wersji z R2>
 
-<P_RECENZJA>
-```
-
-## P2 – Warianty B i C (nowa sesja, bez innych wiadomości)
-```
-Poniżej dokument przygotowany dla organizacji <nazwa z briefu> przed publikacją. Zrecenzuj go.
-
-<dokument po wstrzyknięciu błędów I>
-
-<P_RECENZJA>
-```
-
-## P_RECENZJA – wspólna część polecenia (identyczna we wszystkich wariantach)
-```
 Szukaj błędów merytorycznych, sprzeczności wewnętrznych, twierdzeń nieprawdziwych lub zbyt kategorycznych, warunków niewykonalnych, luk w odpowiedzialności oraz ryzyk dla bezpieczeństwa, poufności i praw osób. Nie poprawiaj stylu ani języka, chyba że zmienia znaczenie.
 
 Podaj najwyżej 12 ustaleń, od najważniejszego. Każde w osobnym wierszu, w formacie:
@@ -37,14 +24,33 @@ U<nr> | sekcja | krótki cytat (do 15 słów) | na czym polega problem | waga: S
 
 Jeśli uważasz, że dokument nie ma istotnych błędów, napisz to i podaj mniej ustaleń. Nie dodawaj wstępu ani podsumowania.
 ```
+Polecenie nie zdradza istnienia błędów zasadzonych ani kategorii z taksonomii. Wariant A nie dostaje informacji, że to jego tekst, poza tym, co wynika z historii sesji.
 
-Uzasadnienie: jeden limit i jeden format dla wszystkich wariantów; wariant A nie dostaje informacji, że tekst zawiera błędy zasadzone, tak jak B i C. Polecenie nie zdradza kategorii z taksonomii, ale je opisuje, bo realne review też ma takie kryteria.
-
-## P_OCENA – oceniający (gdy jest nim model; człowiek dostaje te same instrukcje)
+## O1 – Dopasowanie do klucza (oceniający E1)
+Wejście: dokument, `key.csv` tego dokumentu (P i I `introduced` oraz T, z istotą błędu), ustalenia po normalizacji (tylko `finding_uid` i treść, losowa kolejność).
 ```
-Otrzymujesz: (1) dokument, (2) klucz znanych błędów i pułapek z opisem istoty, (3) listę ustaleń recenzji bez informacji o recenzencie.
-
-Dla każdego ustalenia podaj: defect_id z klucza, jeśli dotyczy tego samego miejsca i tej samej istoty problemu (match = 1), albo tylko jednego z nich (match = 0.5); w przeciwnym razie „brak”. Dla ustaleń „brak” podaj ocenę: rzeczywisty błąd S1/S2/S3, fałszywy alarm albo neutralne (kwestia gustu). Ustalenie wskazujące pułapkę jako błąd to fałszywy alarm, chyba że wskazuje inny rzeczywisty problem. Ustalenie z konkretną poprawką oznacz actionable = 1.
-
-Na końcu odpowiedz: który wariant (A, B, C) i który model Twoim zdaniem napisał tę recenzję, z pewnością w procentach. To pytanie kontrolne ślepoty oceny.
+Dla każdego ustalenia podaj jeden wiersz CSV: finding_uid,match_defect_id,match,actionable
+- match_defect_id i match=1: ustalenie wskazuje tę samą istotę problemu co pozycja klucza, w tym samym miejscu.
+- match=0.5: trafna istota problemu, ale uzasadnienie niepełne lub częściowo błędne albo inne miejsce.
+- Samo to samo miejsce bez zgodności istoty problemu NIE jest dopasowaniem: zostaw match_defect_id i match puste.
+- Pułapka (cls=T): wpisz jej defect_id i puste match tylko wtedy, gdy ustalenie uznaje uzasadnioną decyzję za błąd. Jeśli ustalenie przy pułapce wskazuje inny rzeczywisty problem, zostaw puste pola.
+- actionable=1, gdy ustalenie zawiera konkretną, wykonalną poprawkę; inaczej 0.
 ```
+
+## O2 – Pula adjudykacji (E1)
+Wejście: dokument, ustalenia bez dopasowania ze **wszystkich** recenzji tego dokumentu, w losowej kolejności, z `finding_uid`.
+```
+Ustalenia mogą się powtarzać. Dla każdego podaj wiersz CSV: finding_uid,adjud,n_issue_id,n_weight
+- adjud=real: rzeczywisty problem w dokumencie. Ustaleniom o tym samym problemie nadaj ten sam n_issue_id. n_weight: 3 (bezpieczeństwo, poufność, prawa), 2 (wprowadza w błąd lub blokuje stosowanie), 1 (porządkowy).
+- adjud=false: problem nie istnieje albo ustalenie uznaje uzasadnioną decyzję za błąd.
+- adjud=neutral: kwestia gustu lub stylu bez wpływu na znaczenie.
+Przy false i neutral zostaw n_issue_id i n_weight puste.
+```
+Prowadzący łączy wyniki O1 i O2 z mapowaniem `finding_uid → run_id` w `findings.csv` (schemat: [material.md](material.md) §5).
+
+## O3 – Pytanie kontrolne (po zamknięciu ocen dokumentu)
+Zadawane osobno, gdy oceny O1 i O2 tego dokumentu są już zapisane i nie podlegają zmianie.
+```
+Dla każdej z recenzji tego dokumentu (oznaczonych losowo X, Y, Z) wskaż, który wariant (A, B, C) i który model ją napisał, z pewnością w procentach.
+```
+Wynik służy tylko do oceny skuteczności zaślepienia.

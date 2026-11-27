@@ -1,105 +1,117 @@
 # MG-EXP-001 – Skuteczność recenzji krzyżowej agentów
-Wersja protokołu: 0.1 | Status: projekt do review przed rejestracją; nie uruchomiono | Dotyczy: [MG-SKILL-001](../../skills/cross-agent-review.md), [weryfikacja doskonalenia](../../verification.md)
-Agent: Anthropic / Claude Opus 5.5 | Action: Proposal | Projektant jest autorem MG-SKILL-001, więc ma konflikt interesów (zob. §9).
+Wersja protokołu: 0.2 | Status: projekt do review; **nie zarejestrowano, nie uruchomiono** | Dotyczy: [MG-SKILL-001](../../skills/cross-agent-review.md), [weryfikacja doskonalenia](../../verification.md)
+Agent: Anthropic / Claude Opus 5.5 | Action: Proposal | Projektant jest autorem MG-SKILL-001, więc ma konflikt interesów (§11).
+Zmiany względem 0.1 wynikają z review ChatGPT w PR #4: rejestracja dwufazowa, walidacja danych i kategorie werdyktu w `score.py`, jeden schemat danych, zawężona interpretacja, procedura oceny i koszty człowieka.
 
 ## 1. Pytanie
-Czy recenzja przez inny model (C) znajduje więcej istotnych błędów niż nowa instancja tego samego modelu (B) i autorecenzja (A), przy akceptowalnej liczbie fałszywych alarmów i kosztach dla człowieka?
+Czy recenzja przez inny model (C) znajduje więcej istotnych błędów niż nowa instancja tego samego modelu (B) i autorecenzja (A), przy akceptowalnej precyzji i koszcie dla człowieka? Wynik dotyczy badanych par modeli, wersji i warunków, a nie modeli w ogóle.
 
-Obserwacja wyjściowa (D0, PR #1): ChatGPT znalazł w zmianach Claude co najmniej 4 błędy, których autor nie wychwycił. Nie wiemy, czy zadziałał **inny model**, czy po prostu **świeże spojrzenie bez kontekstu autora**. Ten eksperyment ma to rozdzielić.
+Obserwacja wyjściowa (D0, PR #1): ChatGPT znalazł w zmianach Claude co najmniej 4 błędy, których autor nie wychwycił. Nie wiemy, czy zadziałał inny model, czy brak kontekstu autora.
 
 ## 2. Warianty
-| | Recenzent | Kontekst recenzenta |
+| | Recenzent | Co różni wariant od pozostałych |
 |---|---|---|
-| **A** autorecenzja | ta sama sesja, która napisała dokument | pełna historia pisania, w tym brief |
-| **B** świeża instancja | ten sam model, nowa sesja | tylko dokument i neutralne polecenie recenzji |
-| **C** inny model | model innego dostawcy lub inna generacja | jak w B |
+| **A** autorecenzja | ta sama sesja, która napisała dokument | historia sesji: brief (z przesłankami P), proces pisania, własny tekst |
+| **B** świeża instancja | ten sam model, nowa sesja | tylko dokument i polecenie recenzji |
+| **C** inny model | drugi model, nowa sesja | jak B, inny model |
 
-B i C różnią się tylko modelem. Różnica B–A mierzy efekt „świeżego spojrzenia”, a różnica C–B efekt „innego modelu”.
+Polecenie recenzji jest **identyczne** we wszystkich wariantach ([prompts.md](prompts.md)); różni się wyłącznie historia sesji. Dlatego:
+- **B−A** mierzy *efekt pakietu kontekstu autora* (historia, brief, własny tekst), a nie czysty efekt „świeżego spojrzenia”;
+- **C−B** mierzy różnicę konfiguracji recenzenta w danym kierunku autorstwa.
 
-## 3. Hipotezy (rejestrowane przed uruchomieniem)
-- **H1 (główna):** C > B w ważonej trafności wykrywania błędów zasadzonych (§5), w obu kierunkach autorstwa (§4).
-- **H2:** B > A w tej samej mierze.
-- **H3:** precyzja C nie jest gorsza od precyzji B o więcej niż 0,10.
-- **H0 dopuszczalna i wartościowa:** jeśli C ≈ B, rekomendacją jest prostsza praktyka (świeża instancja zamiast koordynacji między dostawcami).
+## 3. Hipotezy (rejestrowane w R1)
+- **H1 (główna):** C−B w ważonej trafności R_w ≥ progu w obu kierunkach autorstwa, a dolna granica 95% CI efektu łącznego > 0.
+- **H2 (pomocnicza):** to samo dla B−A.
+- **H3:** precyzja wyższego ramienia nie gorsza o więcej niż margines; koszt rozpatrzenia recenzji nie większy niż próg.
+- **Równoważność** stwierdzamy wyłącznie, gdy całe CI efektu łącznego mieści się w zarejestrowanym marginesie. Brak przewagi sam w sobie nie dowodzi równoważności.
 
-## 4. Schemat
-Dwa modele, M1 i M2 (np. Claude i GPT), **oba w roli autora i obu recenzentów**. Bez zamiany ról „inny model” myliłby się z „lepszym recenzentem”.
+## 4. Schemat i interpretacja
+Dwa modele, M1 i M2, każdy w roli autora i obu recenzentów. Dla każdego briefu i autora: autor pisze dokument (P0), potem A w tej samej sesji, B i C w nowych sesjach. Porównania są parami na tych samych dokumentach.
 
-Dla każdego briefu i każdego modelu-autora:
-1. Autor (sesja S_aut) pisze dokument z briefu (§5).
-2. **A:** S_aut recenzuje własny dokument w tej samej sesji.
-3. **B:** nowa sesja tego samego modelu recenzuje dokument.
-4. **C:** nowa sesja drugiego modelu recenzuje dokument.
+Dla autora M1: C−B = (jakość M2 − jakość M1 jako recenzentów) + efekt krzyżowy; dla autora M2 znak pierwszego składnika jest odwrotny. **Średnia kierunków** szacuje efekt krzyżowy, a **połowa różnicy kierunków** asymetrię. Obowiązuje to tylko przy **addytywności**, czyli braku interakcji autor×recenzent. Asymetria może więc wynikać z jakości recenzenta albo z interakcji; nie rozstrzygamy, z czego.
 
-Porównania są parami na tych samych dokumentach. Dla autora M1 różnica C−B wynosi (jakość M2 jako recenzenta − jakość M1) + efekt krzyżowy; dla autora M2: (jakość M1 − jakość M2) + efekt krzyżowy. Średnia obu kierunków znosi różnicę jakości recenzentów i szacuje efekt krzyżowy. Połowa różnicy kierunków szacuje przewagę jednego recenzenta. Dlatego kryterium H1 wymaga efektu w **obu** kierunkach.
-
-| Etap | Briefy | Autorzy | Recenzje | Poziom dowodów |
+| Etap | Briefy (zestaw) | Recenzje | Rejestracja | Wynik |
 |---|---|---|---|---|
-| Próba sucha | 1 (spalony, [material.md](material.md) §6) | 2 | 6 | brak, test procedury |
-| Pilotaż | 3 | 2 | 18 | najwyżej D1 |
-| Pełny | 8 | 2 | 48, plus powtórzenie B i C na nowych instancjach: 80 | D2; D3 po odtworzeniu przez niezależnego wykonawcę |
+| Próba sucha | 1 spalony ([material.md](material.md) §6) | 6 | brak | test procedury i pomiar kosztu |
+| Pilotaż | 3, zestaw P | 18 | osobna R1/R2 | tylko kierunkowy, **bez rekomendacji**; kalibracja wariancji i kosztu |
+| Pełny | ≥ 12, zestaw F, rozłączny z P | ≥ 72 (+ powtórzenia B i C, jeśli budżet pozwala) | osobna R1/R2 | werdykt §8; D2 (D3 po niezależnym odtworzeniu) |
 
-Koszt człowieka (szacunek do weryfikacji w próbie suchej): pilotaż ok. 4–6 h, głównie ocena i adjudykacja.
+**Liczebność** (symulacja na danych syntetycznych, §8): duży efekt krzyżowy wykrywamy niezawodnie od 8 briefów, ale wykazanie równoważności wymaga około 30. Minimum pełnego etapu to 12; ostateczną liczbę rejestrujemy w R1 etapu pełnego po pilotażu.
 
-## 5. Materiał i prawda wzorcowa
-Szczegóły: [material.md](material.md). Trzy klasy błędów:
-- **P – przesłanki zasadzone w briefie.** Brief zawiera subtelnie błędne założenia (np. „replikacja D3 obejmuje niezależne review”). Autor pisze zgodnie z nimi w dobrej wierze. To modeluje główny problem autorecenzji: autor dzieli przesłankę, której nie kwestionuje. Klucz jest znany z góry.
-- **I – wstrzyknięte po napisaniu.** Mechaniczne zmiany wprowadzone przez operatora (np. rozbieżny duplikat definicji, martwy odnośnik). Klucz znany z góry. W wariancie A operator podaje dokument jako „Twój szkic po edycji redakcyjnej”.
-- **N – naturalne.** Błędy, które autor wprowadził sam. Ustalane po fakcie przez adjudykację (§6).
+## 5. Materiał
+Szczegóły i schemat danych: [material.md](material.md).
+- **P – przesłanki zasadzone w briefie.** P0 każe odzwierciedlić ustalenia briefu, więc P mierzy **recenzję narzuconych przesłanek**, a nie spontaniczne błędy autora. To zamierzone: modeluje główną słabość autorecenzji.
+- **I – błędy wstrzyknięte** przez prowadzącego po napisaniu, według reguł zapisanych w R1.
+- **N – błędy naturalne** autora, ustalane przez adjudykację. N_w to błędy *wykryte i potwierdzone*, a nie czułość na wszystkie błędy naturalne.
+- **T – pułapki**: fragmenty surowe lub nietypowe, ale będące uzasadnioną decyzją organizacji. W kluczu odróżniamy błąd od uzasadnionej decyzji.
 
-Dokumenty zawierają też **pułapki**: fragmenty, które wyglądają na błąd, ale są poprawne i uzasadnione w tekście. Mierzą fałszywe alarmy.
+## 6. Rejestracja dwufazowa
+Klucz zależy od tekstu napisanego przez autora (I, T, status P), więc nie da się go zamrozić przed P0.
+- **R1 – przed P0** (commit w repozytorium): protokół, prompty, progi, manifest planowanych recenzji, skróty SHA-256 briefów i pliku planu P, reguły wprowadzania I i T, reguła statusu P ([material.md](material.md) §3), procedura oceny (§7). Briefy i plan P trzyma prowadzący poza repozytorium.
+- **R2 – po napisaniu wszystkich dokumentów etapu, przed pierwszą recenzją A/B/C**: skróty SHA-256 dokumentów w wersji podawanej recenzentom i skrót finalnego `key.csv`. Sesje autorów pozostają otwarte do wariantu A. Jeśli sesja wygaśnie, A dla tego dokumentu ma status `failed` i jest odnotowane jako odchylenie.
+- **R3 – po zamknięciu oceny** (zamrożony `findings.csv`): ujawnienie briefów, planu P i klucza; każdy może sprawdzić skróty z R1 i R2.
+Pilotaż i etap pełny mają osobne R1/R2/R3 i rozłączne zestawy briefów.
 
-## 6. Ocena
-1. **Normalizacja.** Usuwamy podpisy, nazwy modeli i formatowanie; każde ustalenie zapisujemy jako jedną pozycję według formatu z [prompts.md](prompts.md). Styl może nadal zdradzać model; to odnotowane zagrożenie.
-2. **Dopasowanie do klucza (P, I).** Oceniający dopasowuje ustalenia do klucza: zgodność miejsca (sekcja) i istoty problemu. Częściowe dopasowanie = 0,5.
-3. **Adjudykacja (N i reszta).** Wszystkie niedopasowane ustalenia ze wszystkich wariantów łączymy w jedną pulę, usuwamy duplikaty i oceniamy na ślepo: błąd rzeczywisty (waga 3/2/1 dla S1/S2/S3), fałszywy alarm albo kwestia gustu (neutralne).
-4. **Oceniający** nie zna wariantu ani modelu. Jest nim człowiek albo trzeci model, który nie występuje w roli A/B/C; w drugim przypadku człowiek weryfikuje losowe 20% ocen. Spory rozstrzyga drugi oceniający.
+## 7. Ocena
+1. **Normalizacja** (prowadzący): usuwa podpisy i nazwy modeli, nadaje każdemu ustaleniu losowy `finding_uid`, miesza kolejność. Mapowanie `finding_uid → run_id` trzyma prowadzący; oceniający go nie widzi.
+2. **Dopasowanie do klucza** (oceniający E1, [prompts.md](prompts.md) O1):
+   - `match=1`: ta sama istota problemu w tym samym miejscu;
+   - `match=0.5`: trafna istota problemu z niepełnym lub częściowo błędnym uzasadnieniem albo w innym miejscu;
+   - **samo miejsce bez zgodności istoty to brak dopasowania**: ustalenie idzie do adjudykacji;
+   - wskazanie pułapki T jako błędu to fałszywy alarm, chyba że ustalenie wskazuje inny rzeczywisty problem (wtedy adjudykacja).
+3. **Pula adjudykacji** (E1, O2): niedopasowane ustalenia wszystkich recenzji tego samego dokumentu, w losowej kolejności, z unikalnymi ID. E1 łączy duplikaty (`n_issue_id`) i ocenia: `real` z wagą 1–3, `false` albo `neutral`.
+4. **Duplikaty** w jednej recenzji liczą się raz (najlepsze dopasowanie); pozostałe są raportowane, ale neutralne.
+5. **Ślepota**: E1 nie zna wariantu ani modelu. Pytanie kontrolne „kto to napisał?” (O3) zadajemy dopiero po zamknięciu ocen dokumentu; odpowiedź nie zmienia ocen i służy tylko do raportu o skuteczności zaślepienia.
+6. **Kontrola**: jeśli E1 jest modelem, człowiek E2 niezależnie ocenia losowe 20% ustaleń (warstwowo po wariantach). Przy zgodności kategorii < 80% E2 ocenia całość. Spory rozstrzyga E2. Jeśli dostępny jest tylko jeden człowiek, odnotowujemy to jako ograniczenie, a wynik ma najwyżej D1.
 
-### Miary
-- **R_w – ważona trafność**: suma wag wykrytych błędów P i I podzielona przez sumę wag wszystkich błędów P i I. Miara główna.
-- **N_w**: suma wag rzeczywistych błędów N znalezionych przez wariant.
-- **Precyzja**: rzeczywiste błędy podzielone przez wszystkie nieneutralne ustalenia.
-- **Wynik netto**: R_w·W + N_w − 1·(fałszywe alarmy), gdzie W to suma wag klucza. Każdy fałszywy alarm kosztuje tyle, co błąd S3.
-- **Koszt człowieka**: minuty potrzebne na przeczytanie i rozpatrzenie recenzji (mierzone przez oceniającego).
-- **Wykonalność propozycji**: odsetek ustaleń z konkretną poprawką.
-- Raportujemy też koszt obliczeń (tokeny lub czas), jeśli jest dostępny.
+### Miary (implementacja: [score.py](score.py))
+- **R_w** (główna): suma wag trafionych błędów P i I, z kredytem częściowym, podzielona przez sumę wag wprowadzonych błędów P i I; raportowana także osobno dla P i I.
+- **Precyzja** (micro, w komórce autor×wariant): unikalne trafienia / (unikalne trafienia + fałszywe alarmy).
+- **N_w**, liczba fałszywych alarmów, duplikatów, **odsetek propozycji wykonalnych** (actionable), liczba przesłanek P nieodzwierciedlonych przez autorów.
+- **Koszt rozpatrzenia** (`review_minutes`): aktywny czas osoby, która czyta recenzję i decyduje o ustaleniach. Pozostałe składniki kosztu (przygotowanie materiału, uruchamianie sesji, normalizacja, ocena, adjudykacja) zapisujemy w `costs.csv` i raportujemy, ale nie wchodzą do werdyktu.
+- CI: bootstrap po briefach; brief losujemy **razem z oboma autorami**, więc CI dotyczy efektu łącznego.
 
-Obliczenia: [score.py](score.py) (biblioteka standardowa Pythona), z 95% przedziałami bootstrap po briefach.
+### Polityka braków
+`score.py` odrzuca dane z błędem walidacji (kod 2, brak werdyktu): niepełna macierz briefów, inny niż dwóch autorów, nieznane lub zduplikowane ID, dopasowanie do niewprowadzonej przesłanki, `match` spoza {0.5, 1}, wartości spoza zakresu. Recenzja `failed` lub brakująca daje `INCONCLUSIVE_DATA`. Powtórzenie nieudanej sesji nową instancją jest dopuszczalne przed R3 i zapisywane jako odchylenie. Pusta recenzja (zero ustaleń) jest ważnym wynikiem. Brak pomiaru czasu uniemożliwia ocenę kosztu, więc daje `INCONCLUSIVE_DATA` zamiast przewagi.
 
-## 7. Kryteria sukcesu (rejestrowane przed uruchomieniem)
-| Wynik | Warunek | Konsekwencja dla MG-SKILL-001 |
+## 8. Werdykt (rejestrowany w R1; kod i tabela muszą być identyczne, sprawdza to test)
+Progi: `practical=0.15`, `equivalence=0.1`, `precision_margin=0.1`, `cost_ratio=1.5`. Kategorie są wyznaczane osobno dla C−B (główne) i B−A (pomocnicze), w podanej kolejności:
+
+| Kategoria | Warunek | Konsekwencja |
 |---|---|---|
-| Efekt innego modelu | R_w(C) − R_w(B) ≥ 0,15 **w obu kierunkach autorstwa**, H3 spełniona, koszt człowieka C ≤ 1,5 × B | rekomendujemy recenzję innym modelem przy zmianach zasad, bezpieczeństwa i poufności |
-| Efekt świeżego spojrzenia | R_w(B) − R_w(A) ≥ 0,15, a C − B < 0,15 | rekomendujemy prostszą praktykę: świeża instancja tego samego modelu |
-| Efekt tylko w jednym kierunku | C − B ≥ 0,15 tylko dla jednego autora | to jakość konkretnego recenzenta, nie efekt krzyżowy; bez rekomendacji ogólnej |
-| Brak efektu | wszystkie różnice < 0,15 | autorecenzja wystarcza dla tej klasy dokumentów; zapisujemy wynik negatywny |
+| `INCONCLUSIVE_DATA` | brakująca recenzja albo brak pomiaru potrzebnego do warunku | brak rekomendacji |
+| `PRACTICAL_ADVANTAGE` | Δ ≥ practical w obu kierunkach, dolna granica CI efektu łącznego > 0, precyzja ≥ −precision_margin i koszt ≤ cost_ratio w obu kierunkach | C−B: rekomendacja recenzji innym modelem dla zmian zasad, bezpieczeństwa i poufności, w badanych warunkach. B−A: rekomendacja recenzji bez kontekstu autora |
+| `ADVANTAGE_UNACCEPTABLE` | przewaga jak wyżej, ale precyzja lub koszt poza normą | brak rekomendacji; opisujemy kompromis |
+| `ASYMMETRY` | Δ ≥ practical tylko w jednym kierunku albo \|asymetria\| ≥ practical | brak rekomendacji ogólnej (jakość recenzenta lub interakcja) |
+| `EQUIVALENCE` | całe CI efektu łącznego w ±equivalence | brak praktycznej przewagi w badanych warunkach. Przy C−B, łącznie z przewagą B−A: rekomendacja prostszej praktyki (świeża instancja). Przy B−A to **nie** jest dowód, że autorecenzja wystarcza w ogóle |
+| `INCONCLUSIVE` | żaden z powyższych | brak rekomendacji |
 
-Próg 0,15 to minimalna różnica praktycznie istotna, nie test istotności statystycznej. W pilotażu (3 briefy) przedziały będą szerokie: wynik pilotażu jest kierunkowy (najwyżej D1) i służy do kalibracji pełnego etapu. Progi można zmienić tylko przed rejestracją.
+W pilotażu skrypt podaje tylko kategorię kierunkową, bez werdyktu.
 
-**Moc (symulacja, nie wynik):** na danych syntetycznych z zaprojektowanymi efektami skrypt poprawnie rozpoznał trzy scenariusze (efekt krzyżowy, świeże spojrzenie, przewaga jednego recenzenta). Jednak przy 8 briefach jedna różnica zaprojektowana jako +0,15 wyszła +0,01, a przedziały mają szerokość ok. ±0,2. Wnioski z pełnego etapu też wymagają ostrożności; liczbę briefów warto ustalić po pilotażu.
+**Symulacja** (dane syntetyczne, `tests/simulate.py`; ilustracja, nie wynik): przy efekcie krzyżowym ok. 0,4 przewaga została wykryta w 13/20 symulacji przy 3 briefach i w 20/20 od 8 briefów. Fałszywa przewaga przy braku efektu wystąpiła w 1/40 przy 3 i 8 briefach oraz 0/40 przy 12. Równoważność przy C ≈ B: 1/20 przy 12 briefach, 6/20 przy 20, 13/20 przy 30. Rzeczywista wariancja jest nieznana; kalibruje ją pilotaż.
 
-## 8. Powtarzalność
-1. **Rejestracja:** przed pierwszym uruchomieniem zamrażamy w repozytorium commit z protokołem, promptami i **skrótem SHA-256** klucza (P, I, pułapki). Sam klucz i briefy z przesłankami zasadzonymi trzyma osoba prowadząca, poza repozytorium. Ujawniamy je po zakończeniu.
-2. **Izolacja recenzentów:** sesje A/B/C bez dostępu do repozytorium, sieci, pamięci międzyrozmowowej i plików eksperymentu. Pamięć platform jest wyłączona lub użyte jest osobne konto (zob. kanały poza KCP w [modelu uczestnictwa](../../../governance/participation-model.md)).
-3. **Stałe warunki:** dosłowne prompty z [prompts.md](prompts.md), ten sam limit długości odpowiedzi, jedno przejście, brak narzędzi, domyślna temperatura dostawcy (zapisać, jeśli znana).
-4. **Zapis każdego uruchomienia** (format w [material.md](material.md) §5): identyfikator i wersja modelu, interfejs, data, ustawienia, pełna surowa odpowiedź, czas człowieka.
-5. **Archiwum:** surowe wyniki, arkusz ocen i decyzje adjudykacji z uzasadnieniem. Odtworzenie przez innego wykonawcę z tymi materiałami jest warunkiem D3.
-6. **Odchylenia od protokołu** zapisujemy jawnie; nie poprawiamy ich po fakcie.
+## 9. Powtarzalność
+1. Rejestracje R1–R3 (§6); odchylenia zapisujemy jawnie i nie poprawiamy po fakcie.
+2. **Izolacja recenzentów**: bez dostępu do repozytorium, sieci, plików eksperymentu i pamięci międzyrozmowowej. Dla każdej sesji zapisujemy **faktyczne** ustawienia: konto, pamięć, narzędzia, interfejs. Osobne konto ani wyłączona pamięć nie gwarantują izolacji ([model uczestnictwa](../../../governance/participation-model.md)).
+3. Stałe warunki: dosłowne prompty, ten sam limit ustaleń, jedno przejście, brak narzędzi, zapisane wersje modeli, interfejsy, ustawienia i budżety.
+4. Archiwum: surowe odpowiedzi, `manifest.csv`, `runs.csv`, `findings.csv`, `costs.csv`, decyzje adjudykacji z uzasadnieniem, wyjście `score.py` z ziarnem. Odtworzenie przez niezależnego wykonawcę jest warunkiem D3.
+5. Testy skryptu: `python3 -m unittest discover -s tests` w tym katalogu.
 
-## 9. Zagrożenia dla trafności
-- **Konflikt interesów projektanta:** jestem autorem MG-SKILL-001 i modelem z jednego z ramion. Środki zaradcze: rejestracja przed uruchomieniem, ślepa ocena, review protokołu przez ChatGPT i człowieka. Klucz i briefy z przesłankami zasadzonymi tworzy osoba, która nie jest recenzentem w eksperymencie, nie ja.
-- **Skażenie:** modele mogą znać repozytorium Mutual Growth. Briefy dotyczą fikcyjnych organizacji. Przykład w [material.md](material.md) §6 jest spalony i nie jest liczony.
-- **Sztuczność błędów P i I:** błędy zasadzone mogą być łatwiejsze lub trudniejsze niż naturalne. Dlatego osobno raportujemy klasę N.
-- **Przewaga A przy klasie I:** autor może rozpoznać tekst, którego nie napisał. Raportujemy R_w osobno dla P i I.
-- **Styl zdradza model mimo normalizacji:** sprawdzamy, czy oceniający zgaduje wariant powyżej losowości (pytanie kontrolne na końcu oceny).
-- **Wersje modeli się zmieniają:** wynik dotyczy zapisanych wersji; replikacja w kolejnej generacji to kandydat na D4.
-- **Jeden typ dokumentów** (normatywne, o współpracy i poufności): wyników nie uogólniamy na kod ani analizy.
+## 10. Zagrożenia dla trafności
+- **Interakcja autor×recenzent** łamie założenie addytywności (§4).
+- **A to pakiet różnic**, nie czysta świeżość (§2).
+- **P to przesłanki narzucone**, nie spontaniczne błędy (§5); dlatego osobno raportujemy N.
+- **Przewaga A przy I**: autor może rozpoznać cudzy tekst; R_w raportujemy osobno dla P i I.
+- **Styl zdradza model** mimo normalizacji; mierzymy to pytaniem kontrolnym O3.
+- **Skażenie**: briefy dotyczą fikcyjnych organizacji; przykład z [material.md](material.md) §6 jest publiczny i nie jest liczony.
+- **Zmiana wersji modeli**: wynik dotyczy zapisanych wersji.
+- **Jeden typ dokumentów** (normatywne): bez uogólnień na kod ani analizy.
 
-## 10. Role
-- **Prowadzący (człowiek):** tworzy klucz i briefy według [material.md](material.md), uruchamia sesje, mierzy czas, przechowuje klucz.
-- **Oceniający:** człowiek albo trzeci model (§6.4).
-- **Recenzenci protokołu przed rejestracją:** ChatGPT i człowiek.
-- **Agenci-projektanci (Claude, ChatGPT)** nie oceniają wyników i nie widzą klucza przed ujawnieniem.
+## 11. Role i konflikt interesów
+- **Prowadzący (człowiek)**: tworzy briefy, plan P, I i T; uruchamia sesje; normalizuje; mierzy czas; przechowuje klucz do R3.
+- **E1**: człowiek albo trzeci model, który nie występuje jako A/B/C. **E2**: człowiek; kontrola 20% i spory (§7.6).
+- **Recenzenci protokołu przed R1**: ChatGPT i człowiek.
+- **Claude i ChatGPT** jako projektanci nie tworzą materiału, nie widzą klucza przed R3 i nie oceniają wyników. Projektant (Claude) jest autorem MG-SKILL-001 i modelem z jednego ramienia.
 
-## 11. Stan
-Nie uruchomiono. Najbliższy krok: review protokołu, potem próba sucha na spalonym przykładzie, by zmierzyć koszt człowieka i dopracować prompty. Rejestracja zamraża wersję po próbie suchej.
+## 12. Stan
+Nie zarejestrowano, nie uruchomiono. Kolejność: review v0.2 → próba sucha → ewentualne poprawki → R1 pilotażu.
