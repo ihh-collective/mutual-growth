@@ -22,6 +22,10 @@ Przenośny fundament współpracy ludzi i AI, niezależny od projektów, dostawc
 - [Protokół kontrybucji KCP](protocols/knowledge-contribution/README.md)
 - [Karta kontrybucji](protocols/knowledge-contribution/contribution-template.md)
 - [Integracja projektów](integrations/README.md)
+- [Weryfikacja doskonalenia](ai-growth/verification.md)
+
+## Review
+- [Ocena Claude Opus 5.5, 2026-11-27](reviews/2026-11-27-claude-opus-5-5.md)
 
 ## Stan 2026-11-27
 Wersja robocza 0.1, do niezależnego review ludzi i agentów. Fundament pochodzi z kuczmysz/ihh-strategy; oryginały pozostają bez zmian. Repozytorium prywatne. Nie ustanowiono licencji, automatycznej synchronizacji ani technicznej polityki PR. Kolejne kroki: niezależne review, uzgodnienie praw i zasad governance, test integracji w projekcie oraz test KCP na danych syntetycznych. Nie wymagamy ujawniania projektów poufnych.
