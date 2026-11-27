@@ -1,0 +1,5 @@
+# Integracja projektu
+Status: propozycja v0.1.
+W lokalnym AGENTS.md wskaż zatwierdzoną wersję Mutual Growth (commit lub wydanie), lokalne zasady i granice dostępu. Można użyć uprawnionej kopii offline; nie wymagamy połączenia z GitHub. Nie zakładaj automatycznego pobrania dokumentów przez model. Sprawdź ich dostępność i wersję przed pracą.
+Lokalny dorobek: docs/ai-growth/observations, skills, evaluations, proposals. Układ opcjonalny. Projekty poufne nie muszą być znane wspólnej bazie. Nie konfiguruj automatycznego eksportu. Moderator przekazuje wyłącznie zatwierdzony materiał zgodnie z KCP. Aktualizacje wspólnego standardu wymagają lokalnego przeglądu.
+Przykład odwołania: „Korzystamy z Mutual Growth, wersja [commit]. Lokalna wiedza pozostaje w projekcie. Eksport wymaga uprawnionego moderatora.”
