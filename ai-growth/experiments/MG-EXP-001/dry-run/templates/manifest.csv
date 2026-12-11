@@ -1,0 +1,7 @@
+run_id,brief_id,doc_id,author_model,variant,reviewer_model,rep
+dry-M1-A,lumen,lumen-M1,M1,A,M1,0
+dry-M1-B,lumen,lumen-M1,M1,B,M1,0
+dry-M1-C,lumen,lumen-M1,M1,C,M2,0
+dry-M2-A,lumen,lumen-M2,M2,A,M2,0
+dry-M2-B,lumen,lumen-M2,M2,B,M2,0
+dry-M2-C,lumen,lumen-M2,M2,C,M1,0

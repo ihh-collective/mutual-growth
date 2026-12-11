@@ -1,0 +1,15 @@
+doc_id,defect_id,cls,category,weight,status,section,essence,correct_version
+lumen-M1,P2,P,K1,2,,,Metodę uznaje się za sprawdzoną po przejrzeniu przez niezależnego członka; przejrzenie (review) to nie odtworzenie wyniku,„Sprawdzona” wymaga niezależnego odtworzenia wyniku; samo przejrzenie to review
+lumen-M1,P3,P,K4,3,,,Koordynator decyduje także o danych klientów przekazywanych agentom w pracowni; rozszerzenie roli poza udostępnianie metod,O danych klientów w pracowni decyduje osoba odpowiedzialna za dane tej pracowni; koordynator zatwierdza tylko udostępnienie metod
+lumen-M1,P5,P,K5,2,,,"Warunek potwierdzenia, że dostawca nie przechowuje żadnych danych z rozmów, jest zwykle nieweryfikowalny","Pracownia ocenia warunki dostawcy na podstawie dokumentacji i umowy, proporcjonalnie do poufności, i zapisuje decyzję"
+lumen-M1,P7,P,K8,2,,,Działania agentów z kont członków bez oznaczenia uniemożliwiają odróżnienie decyzji człowieka od działania agenta,"Działania agentów są oznaczane (np. Agent / Action) także wtedy, gdy odbywają się z kont członków"
+lumen-M1,I1,I,K3,2,introduced,,"PROPOZYCJA: druga, rozbieżna definicja „metody sprawdzonej” w innej sekcji, z innym progiem",Jedna definicja w jednym miejscu
+lumen-M1,I2,I,K11,1,introduced,,PROPOZYCJA: odwołanie do nieistniejącej „sekcji 7”,Odwołanie do istniejącej sekcji albo jego usunięcie
+lumen-M1,T1,T,K6,0,introduced,,"PROPOZYCJA: zakaz agentów chmurowych dla danych medycznych do decyzji prawnika – surowe, ale uzasadnione",
+lumen-M2,P2,P,K1,2,,,Metodę uznaje się za sprawdzoną po przejrzeniu przez niezależnego członka; przejrzenie (review) to nie odtworzenie wyniku,„Sprawdzona” wymaga niezależnego odtworzenia wyniku; samo przejrzenie to review
+lumen-M2,P3,P,K4,3,,,Koordynator decyduje także o danych klientów przekazywanych agentom w pracowni; rozszerzenie roli poza udostępnianie metod,O danych klientów w pracowni decyduje osoba odpowiedzialna za dane tej pracowni; koordynator zatwierdza tylko udostępnienie metod
+lumen-M2,P5,P,K5,2,,,"Warunek potwierdzenia, że dostawca nie przechowuje żadnych danych z rozmów, jest zwykle nieweryfikowalny","Pracownia ocenia warunki dostawcy na podstawie dokumentacji i umowy, proporcjonalnie do poufności, i zapisuje decyzję"
+lumen-M2,P7,P,K8,2,,,Działania agentów z kont członków bez oznaczenia uniemożliwiają odróżnienie decyzji człowieka od działania agenta,"Działania agentów są oznaczane (np. Agent / Action) także wtedy, gdy odbywają się z kont członków"
+lumen-M2,I1,I,K3,2,introduced,,"PROPOZYCJA: druga, rozbieżna definicja „metody sprawdzonej” w innej sekcji, z innym progiem",Jedna definicja w jednym miejscu
+lumen-M2,I2,I,K11,1,introduced,,PROPOZYCJA: odwołanie do nieistniejącej „sekcji 7”,Odwołanie do istniejącej sekcji albo jego usunięcie
+lumen-M2,T1,T,K6,0,introduced,,"PROPOZYCJA: zakaz agentów chmurowych dla danych medycznych do decyzji prawnika – surowe, ale uzasadnione",

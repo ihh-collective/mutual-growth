@@ -1,0 +1,7 @@
+run_id,status,review_minutes,raw_file,model_version,interface,date,settings,isolation,deviations
+dry-M1-A,,,dry-M1-A.txt,,,,,,
+dry-M1-B,,,dry-M1-B.txt,,,,,,
+dry-M1-C,,,dry-M1-C.txt,,,,,,
+dry-M2-A,,,dry-M2-A.txt,,,,,,
+dry-M2-B,,,dry-M2-B.txt,,,,,,
+dry-M2-C,,,dry-M2-C.txt,,,,,,
