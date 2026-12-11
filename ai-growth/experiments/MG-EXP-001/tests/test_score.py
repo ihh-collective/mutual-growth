@@ -64,6 +64,16 @@ class Scenarios(unittest.TestCase):
     def test_reviewer_quality_is_not_cross_effect(self):
         self.assertEqual(verdicts(run(simulate.generate("quality", n_briefs=FULL))[1])[0], "ASYMMETRY")
 
+    def test_self_review_without_findings(self):
+        # autorecenzja nie zgłasza nic: B−A ma wyraźną przewagę, a nie „brak danych”
+        d = simulate.generate("fresh", n_briefs=FULL)
+        a_runs = {m["run_id"] for m in d["manifest"] if m["variant"] == "A"}
+        d["findings"] = [f for f in d["findings"] if f["run_id"] not in a_runs]
+        code, out = run(d)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(verdicts(out)[1], "PRACTICAL_ADVANTAGE")
+        self.assertIn("brak ocenianych ustaleń", out)
+
     def test_pilot_gives_no_recommendation(self):
         code, out = run(simulate.generate("cross", n_briefs=3), stage="pilot")
         self.assertEqual(code, 0, out)
@@ -436,9 +446,16 @@ class VerdictRules(unittest.TestCase):
     """Reguły werdyktu wprost, zgodnie z tabelą README §8 (kolejność warunków)."""
     AU = ["M1", "M2"]
 
-    def s(self, d1, d2, prec=(0.0, 0.0), cost=(1.0, 1.0)):
-        return {"M1": d1, "M2": d2, "pooled": (d1 + d2) / 2, "asym": (d1 - d2) / 2,
-                ("M1", "prec"): prec[0], ("M2", "prec"): prec[1], ("M1", "cost"): cost[0], ("M2", "cost"): cost[1]}
+    def s(self, d1, d2, prec=(0.0, 0.0), cost=(1.0, 1.0), arms=None):
+        """prec: Δprecyzji w kierunkach; arms: {autor: (precyzja wyższego, niższego ramienia)}, None = brak
+        ocenianych ustaleń."""
+        res = {"M1": d1, "M2": d2, "pooled": (d1 + d2) / 2, "asym": (d1 - d2) / 2,
+               ("M1", "cost"): cost[0], ("M2", "cost"): cost[1]}
+        for a, p in zip(self.AU, prec):
+            p_hi, p_lo = (arms or {}).get(a, (0.8, 0.8 - p))
+            res[(a, "prec_hi")], res[(a, "prec_lo")] = p_hi, p_lo
+            res[(a, "prec")] = None if None in (p_hi, p_lo) else p_hi - p_lo
+        return res
 
     def ci(self, pooled, m1=(-1, 1), m2=(-1, 1)):
         return {"pooled": pooled, "M1": m1, "M2": m2}
@@ -461,9 +478,32 @@ class VerdictRules(unittest.TestCase):
     def test_both_directions_but_ci_includes_zero(self):
         self.assertEqual(self.v(self.s(.3, .2), self.ci((-.02, .5))), "INCONCLUSIVE")
 
+    def test_silent_lower_arm_is_a_result_not_missing_data(self):
+        # niższe ramię bez ocenianych ustaleń (np. autorecenzja „brak istotnych błędów”)
+        silent = {"M1": (.9, None), "M2": (.9, None)}
+        self.assertEqual(self.v(self.s(.3, .3, arms=silent), self.ci((.1, .4))), "PRACTICAL_ADVANTAGE")
+        noisy = {"M1": (.3, None), "M2": (.9, None)}
+        self.assertEqual(self.v(self.s(.3, .3, arms=noisy), self.ci((.1, .4))), "ADVANTAGE_UNACCEPTABLE")
+
+    def test_equivalence_with_silent_arms(self):
+        eq = self.ci((-.05, .05), (-.08, .09), (-.07, .06))
+        both_silent = {"M1": (None, None), "M2": (None, None)}
+        self.assertEqual(self.v(self.s(.0, .0, arms=both_silent), eq), "EQUIVALENCE")
+        one_silent = {"M1": (.8, None), "M2": (.8, .8)}
+        self.assertEqual(self.v(self.s(.0, .0, arms=one_silent), eq), "INCONCLUSIVE")
+
+    def test_reverse_effect(self):
+        self.assertEqual(self.v(self.s(-.3, -.3), self.ci((-.4, -.1))), "REVERSE_EFFECT")
+        self.assertEqual(self.v(self.s(-.3, -.2), self.ci((-.4, .02))), "INCONCLUSIVE")
+
     def test_asymmetry(self):
         self.assertEqual(self.v(self.s(.3, .0), self.ci((-.05, .3))), "ASYMMETRY")
         self.assertEqual(self.v(self.s(.2, -.2), self.ci((-.05, .05))), "ASYMMETRY")
+
+    def test_threshold_in_one_direction_alone_is_not_asymmetry(self):
+        # oba kierunki dodatnie i prawie równe; tylko jeden przekracza próg
+        self.assertEqual(self.v(self.s(.16, .14), self.ci((.05, .25))), "INCONCLUSIVE")
+        self.assertEqual(self.v(self.s(.25, .05), self.ci((-.02, .3))), "INCONCLUSIVE")
 
     def test_equivalence_requires_both_directions(self):
         eq = self.ci((-.05, .05), (-.08, .09), (-.07, .06))

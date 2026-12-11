@@ -1,5 +1,5 @@
 # MG-EXP-001 – Materiał testowy i schemat danych
-Wersja 0.4 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
+Wersja 0.5 | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal
 
 Materiał tworzy **prowadzący eksperyment**, nie agenci biorący w nim udział ani projektant. Ten plik opisuje sposób, a nie zawiera klucza. §5 jest **jedynym źródłem schematu danych**; `score.py` go waliduje.
 

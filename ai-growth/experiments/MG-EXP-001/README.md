@@ -1,7 +1,7 @@
 # MG-EXP-001 – Skuteczność recenzji krzyżowej agentów
-Wersja protokołu: 0.4 | Status: projekt; próba sucha przygotowana; **nie zarejestrowano, nie uruchomiono** | Dotyczy: [MG-SKILL-001](../../skills/cross-agent-review.md), [weryfikacja doskonalenia](../../verification.md)
+Wersja protokołu: 0.5 | Status: projekt; próba sucha przygotowana; **nie zarejestrowano, nie uruchomiono** | Dotyczy: [MG-SKILL-001](../../skills/cross-agent-review.md), [weryfikacja doskonalenia](../../verification.md)
 Agent: Anthropic / Claude Opus 5.5 | Action: Proposal | Projektant jest autorem MG-SKILL-001, więc ma konflikt interesów (§11).
-Historia: 0.2–0.4 odpowiadają na review ChatGPT w PR #4. 0.3: walidacja czasu, powtórzeń i liczebności, równoważność w obu kierunkach, ponowienia, losowe ID w O3, kolumny istoty w kluczu. 0.4: decyzja o mocy (§4), tryb próby suchej, analiza zarejestrowana a diagnostyczna (§6), kontrola formatu CSV, pól warunkowych, surowych odpowiedzi i mapowania. Poprawki implementacji v0.4 (2026-12-11, review Claude): wyjście w UTF-8 i `--output`, końce linii niezależne od systemu (`.gitattributes`), odczyt CSV z BOM i czytelne błędy kodowania lub separatora, powtórzona pułapka T liczona raz (§7). Zakres eksperymentu, progi i reguły werdyktu bez zmian.
+Historia: 0.2–0.4 odpowiadają na review ChatGPT w PR #4, 0.5 na review Claude. 0.3: walidacja czasu, powtórzeń i liczebności, równoważność w obu kierunkach, ponowienia, losowe ID w O3, kolumny istoty w kluczu. 0.4: decyzja o mocy (§4), tryb próby suchej, analiza zarejestrowana a diagnostyczna (§6), kontrola formatu CSV, pól warunkowych, surowych odpowiedzi i mapowania. Poprawki implementacji v0.4 (2026-12-11, review Claude): wyjście w UTF-8 i `--output`, końce linii niezależne od systemu (`.gitattributes`), odczyt CSV z BOM i czytelne błędy kodowania lub separatora, powtórzona pułapka T liczona raz (§7). 0.5: reguły werdyktu (§8): niższe ramię bez ocenianych ustaleń to wynik, a nie brak danych (nowy próg `precision_floor`); `ASYMMETRY` tylko przy \|asymetrii\| ≥ progu; nowa kategoria `REVERSE_EFFECT`. Zakres eksperymentu i pozostałe progi bez zmian.
 
 ## 1. Pytanie
 Czy recenzja przez inny model (C) znajduje więcej istotnych błędów niż nowa instancja tego samego modelu (B) i autorecenzja (A), przy akceptowalnej precyzji i koszcie dla człowieka? Wynik dotyczy badanych par modeli, wersji i warunków, a nie modeli w ogóle.
@@ -22,7 +22,8 @@ Polecenie recenzji jest **identyczne** we wszystkich wariantach ([prompts.md](pr
 ## 3. Hipotezy (rejestrowane w R1)
 - **H1 (główna):** C−B w ważonej trafności R_w ≥ progu w obu kierunkach autorstwa, a dolna granica 95% CI efektu łącznego > 0.
 - **H2 (pomocnicza):** to samo dla B−A.
-- **H3:** precyzja wyższego ramienia nie gorsza o więcej niż margines; koszt rozpatrzenia recenzji nie większy niż próg.
+- **H3:** precyzja wyższego ramienia nie gorsza o więcej niż margines (a gdy niższe ramię nie zgłosiło ocenianych ustaleń, nie niższa niż `precision_floor`); koszt rozpatrzenia recenzji nie większy niż próg.
+- **Efekt odwrotny** (niższe ramię wyraźnie lepsze) nie potwierdza żadnej hipotezy, ale raportujemy go jako osobną kategorię (§8).
 - **Równoważność** stwierdzamy tylko wtedy, gdy CI **każdego kierunku** mieści się w marginesie, a precyzja i koszt są równoważne (§8). Brak przewagi sam w sobie nie dowodzi równoważności.
 
 ## 4. Schemat i liczebność
@@ -96,16 +97,19 @@ Pilotaż i etap pełny mają osobne rejestracje i rozłączne zestawy briefów.
 Recenzja `failed` lub brakująca daje `INCONCLUSIVE_DATA`. Puste `review_minutes` lub zerowy mianownik stosunku kosztu oznacza brak pomiaru: warunek kosztu nie jest oceniany, więc zamiast przewagi lub równoważności zwracamy `INCONCLUSIVE_DATA`. Brak pomiaru nigdy nie jest traktowany jako koszt nieakceptowalny.
 
 ## 8. Werdykt (rejestrowany w R1; kod i tabela muszą być identyczne, sprawdza to test)
-Progi: `practical=0.15`, `equivalence=0.1`, `precision_margin=0.1`, `cost_ratio=1.5`. Kategorie są wyznaczane osobno dla C−B (główne) i B−A (pomocnicze), w podanej kolejności:
+Progi: `practical=0.15`, `equivalence=0.1`, `precision_margin=0.1`, `precision_floor=0.5`, `cost_ratio=1.5`. Kategorie są wyznaczane osobno dla C−B (główne) i B−A (pomocnicze), w podanej kolejności:
 
 | Kategoria | Warunek | Konsekwencja |
 |---|---|---|
-| `INCONCLUSIVE_DATA` | brakująca recenzja albo brak pomiaru potrzebnego do warunku przewagi lub równoważności | brak rekomendacji |
-| `PRACTICAL_ADVANTAGE` | Δ ≥ practical w obu kierunkach, dolna granica CI efektu łącznego > 0, Δprecyzji ≥ −precision_margin i koszt ≤ cost_ratio w obu kierunkach | C−B: rekomendacja recenzji innym modelem dla zmian zasad, bezpieczeństwa i poufności, w badanych warunkach. B−A: rekomendacja recenzji bez kontekstu autora |
+| `INCONCLUSIVE_DATA` | brakująca recenzja albo brak pomiaru potrzebnego do warunku przewagi lub równoważności (np. czasu). Ramię bez ocenianych ustaleń **nie** jest brakiem pomiaru | brak rekomendacji |
+| `PRACTICAL_ADVANTAGE` | Δ ≥ practical w obu kierunkach, dolna granica CI efektu łącznego > 0, warunek precyzji i koszt ≤ cost_ratio w obu kierunkach. Warunek precyzji: Δprecyzji ≥ −precision_margin, a gdy niższe ramię nie ma ocenianych ustaleń, precyzja wyższego ≥ precision_floor | C−B: rekomendacja recenzji innym modelem dla zmian zasad, bezpieczeństwa i poufności, w badanych warunkach. B−A: rekomendacja recenzji bez kontekstu autora |
 | `ADVANTAGE_UNACCEPTABLE` | przewaga jak wyżej, ale precyzja lub koszt poza normą (zmierzone) | brak rekomendacji; opisujemy kompromis |
-| `ASYMMETRY` | nie w obu kierunkach naraz: Δ ≥ practical tylko w jednym kierunku albo \|asymetria\| ≥ practical | brak rekomendacji ogólnej (jakość recenzenta lub interakcja) |
-| `EQUIVALENCE` | CI **każdego kierunku** w ±equivalence, \|Δprecyzji\| ≤ precision_margin i 1/cost_ratio ≤ koszt ≤ cost_ratio w obu kierunkach | brak praktycznej przewagi w badanych warunkach. Przy C−B, łącznie z przewagą B−A: rekomendacja prostszej praktyki (świeża instancja). Przy B−A to **nie** jest dowód, że autorecenzja wystarcza w ogóle |
-| `INCONCLUSIVE` | żaden z powyższych, w tym: Δ ≥ practical w obu kierunkach przy CI efektu łącznego obejmującym 0; R_w równoważne, ale precyzja lub koszt nie | brak rekomendacji |
+| `REVERSE_EFFECT` | Δ ≤ −practical w obu kierunkach i górna granica CI efektu łącznego < 0 | brak rekomendacji wyższego ramienia; raportujemy przewagę niższego w badanych warunkach (np. przy B−A: autorecenzja lepsza od świeżej instancji) |
+| `ASYMMETRY` | \|asymetria\| ≥ practical | brak rekomendacji ogólnej (jakość recenzenta lub interakcja) |
+| `EQUIVALENCE` | CI **każdego kierunku** w ±equivalence, precyzja równoważna (\|Δprecyzji\| ≤ precision_margin albo oba ramiona bez ocenianych ustaleń) i 1/cost_ratio ≤ koszt ≤ cost_ratio w obu kierunkach | brak praktycznej przewagi w badanych warunkach. Przy C−B, łącznie z przewagą B−A: rekomendacja prostszej praktyki (świeża instancja). Przy B−A to **nie** jest dowód, że autorecenzja wystarcza w ogóle |
+| `INCONCLUSIVE` | żaden z powyższych, w tym: Δ ≥ practical (albo ≤ −practical) w obu kierunkach przy CI efektu łącznego obejmującym 0; Δ ≥ practical tylko w jednym kierunku przy \|asymetrii\| < practical; R_w równoważne, ale precyzja lub koszt nie | brak rekomendacji |
+
+**Precyzja nieokreślona.** Gdy recenzje ramienia u danego autora nie mają żadnego ocenianego ustalenia (ani trafnego, ani fałszywego), precyzji nie da się policzyć. To wynik (np. autorecenzja „brak istotnych błędów”), a nie brak danych. Przewaga wymaga wtedy precyzji wyższego ramienia ≥ precision_floor, a równoważność tego samego stanu w obu ramionach.
 
 W pilotażu skrypt podaje tylko kategorię kierunkową, bez werdyktu.
 

@@ -1,5 +1,5 @@
 # Dziennik próby suchej MG-EXP-001
-Protokół: v0.4 | Prowadzący: | Data: | E1: | E2 (jeśli dotyczy):
+Protokół: v0.5 | Prowadzący: | Data: | E1: | E2 (jeśli dotyczy):
 
 ## Modele i izolacja
 | run_id | model i wersja | interfejs | konto | pamięć | narzędzia | uwagi |

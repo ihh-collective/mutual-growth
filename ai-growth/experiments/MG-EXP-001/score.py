@@ -24,11 +24,12 @@ import statistics
 import sys
 from collections import defaultdict
 
-PROTOCOL_VERSION = "0.4"
+PROTOCOL_VERSION = "0.5"
 THRESHOLDS = dict(
     practical=0.15,         # minimalna różnica praktycznie istotna R_w w kierunku
     equivalence=0.1,        # margines równoważności dla CI każdego kierunku
     precision_margin=0.1,   # margines różnicy precyzji
+    precision_floor=0.5,    # minimalna precyzja wyższego ramienia, gdy niższe nie ma ocenianych ustaleń
     cost_ratio=1.5,         # dopuszczalny stosunek czasu rozpatrzenia recenzji
 )
 MIN_BOOT = 200
@@ -37,7 +38,8 @@ VERDICTS = {
     "INCONCLUSIVE_DATA": "brakująca recenzja albo brak pomiaru potrzebnego do warunku; brak rekomendacji",
     "PRACTICAL_ADVANTAGE": "przewaga ≥ progu w obu kierunkach, dolna granica CI efektu łącznego > 0, precyzja i koszt w normie",
     "ADVANTAGE_UNACCEPTABLE": "przewaga jak wyżej, ale precyzja lub koszt poza normą",
-    "ASYMMETRY": "przewaga ≥ progu tylko w jednym kierunku albo |asymetria| ≥ progu; brak rekomendacji ogólnej",
+    "REVERSE_EFFECT": "niższe ramię lepsze o ≥ próg w obu kierunkach, górna granica CI efektu łącznego < 0; brak rekomendacji wyższego ramienia",
+    "ASYMMETRY": "|asymetria| ≥ progu; brak rekomendacji ogólnej",
     "EQUIVALENCE": "CI obu kierunków w ±marginesie, precyzja i koszt równoważne; brak praktycznej przewagi w badanych warunkach",
     "INCONCLUSIVE": "żaden z powyższych warunków; brak rekomendacji",
 }
@@ -399,6 +401,8 @@ def stats_for(t, briefs, authors, hi, lo):
             ms = [m for b in briefs for m in t[(b, au, v)]]
             real, false = sum(m["unique_real"] for m in ms), sum(m["false"] for m in ms)
             prec[v] = real / (real + false) if real + false else None
+        # None = recenzje ramienia bez ocenianych ustaleń (ani trafnych, ani fałszywych): wynik, nie brak danych
+        res[(au, "prec_hi")], res[(au, "prec_lo")] = prec[hi], prec[lo]
         res[(au, "prec")] = None if None in prec.values() else prec[hi] - prec[lo]
         mins = {}
         for v in (hi, lo):
@@ -430,28 +434,46 @@ def bootstrap(t, briefs, authors, hi, lo, n, rng):
     return ci
 
 
+def precision_ok(s, a, mode):
+    """Warunek precyzji w kierunku a (README §8). Precyzja ramienia bez ocenianych ustaleń jest nieokreślona."""
+    th = THRESHOLDS
+    p_hi, p_lo = s[(a, "prec_hi")], s[(a, "prec_lo")]
+    if mode == "advantage":
+        if p_hi is None:
+            return None  # przewaga bez ocenianych ustaleń wyższego ramienia: dane niespójne
+        if p_lo is None:
+            return p_hi >= th["precision_floor"]
+        return p_hi - p_lo >= -th["precision_margin"]
+    if p_hi is None or p_lo is None:  # równoważność
+        return p_hi is None and p_lo is None
+    return abs(p_hi - p_lo) <= th["precision_margin"]
+
+
 def verdict(s, ci, authors, data_ok):
     """Reguły w kolejności z README §8."""
     th = THRESHOLDS
     dirs = [s[a] for a in authors]
     if not data_ok or None in dirs or ci is None:
         return "INCONCLUSIVE_DATA"
-    precs = [s[(a, "prec")] for a in authors]
     costs = [s[(a, "cost")] for a in authors]
     both = all(x >= th["practical"] for x in dirs)
     if both and ci["pooled"][0] > 0:
+        precs = [precision_ok(s, a, "advantage") for a in authors]
         if None in precs or None in costs:
             return "INCONCLUSIVE_DATA"
-        ok = all(p >= -th["precision_margin"] for p in precs) and all(c <= th["cost_ratio"] for c in costs)
+        ok = all(precs) and all(c <= th["cost_ratio"] for c in costs)
         return "PRACTICAL_ADVANTAGE" if ok else "ADVANTAGE_UNACCEPTABLE"
-    if both:
+    reverse = all(x <= -th["practical"] for x in dirs)
+    if reverse and ci["pooled"][1] < 0:
+        return "REVERSE_EFFECT"
+    if both or reverse:
         return "INCONCLUSIVE"
-    if any(x >= th["practical"] for x in dirs) or abs(s["asym"]) >= th["practical"]:
+    if abs(s["asym"]) >= th["practical"]:
         return "ASYMMETRY"
     if all(-th["equivalence"] <= ci[a][0] and ci[a][1] <= th["equivalence"] for a in authors):
-        if None in precs or None in costs:
+        if None in costs:
             return "INCONCLUSIVE_DATA"
-        if all(abs(p) <= th["precision_margin"] for p in precs) and \
+        if all(precision_ok(s, a, "equivalence") for a in authors) and \
                 all(1 / th["cost_ratio"] <= c <= th["cost_ratio"] for c in costs):
             return "EQUIVALENCE"
     return "INCONCLUSIVE"
@@ -574,8 +596,10 @@ def analyze(a, out):
         pr(f"\n## {hi}−{lo}: {label}")
         for au in authors:
             ci_s = "n/d" if ci is None else f"[{ci[au][0]:+.3f}, {ci[au][1]:+.3f}]"
-            pr(f"{au}: ΔR_w={fmt(s[au])} CI {ci_s}  Δprecyzji={fmt(s[(au, 'prec')])}  "
-               f"koszt {hi}/{lo}={fmt(s[(au, 'cost')], '.2f')}")
+            prec_s = f"Δprecyzji={fmt(s[(au, 'prec')])}" if s[(au, "prec")] is not None else \
+                f"precyzja {hi}={fmt(s[(au, 'prec_hi')], '.2f')}, {lo}={fmt(s[(au, 'prec_lo')], '.2f')} " \
+                f"(n/d = brak ocenianych ustaleń)"
+            pr(f"{au}: ΔR_w={fmt(s[au])} CI {ci_s}  {prec_s}  koszt {hi}/{lo}={fmt(s[(au, 'cost')], '.2f')}")
         ci_p = "n/d" if ci is None else f"[{ci['pooled'][0]:+.3f}, {ci['pooled'][1]:+.3f}]"
         pr(f"efekt łączny = {fmt(s['pooled'])}  CI {ci_p}  asymetria = {fmt(s['asym'])}")
         v = verdict(s, ci, authors, data_ok)

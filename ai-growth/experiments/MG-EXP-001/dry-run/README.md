@@ -1,5 +1,5 @@
 # MG-EXP-001 – Próba sucha
-Protokół: [v0.4](../README.md) | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal | Status: przygotowana, **nie przeprowadzona**
+Protokół: [v0.5](../README.md) | Agent: Anthropic / Claude Opus 5.5 | Action: Proposal | Status: przygotowana, **nie przeprowadzona**
 
 ## Cel i granice
 Próba sucha sprawdza **procedurę** od briefu do wyjścia `score.py`, mierzy **koszt człowieka** i wykrywa problemy w promptach, schemacie danych i ocenie, zanim zarejestrujemy pilotaż.
