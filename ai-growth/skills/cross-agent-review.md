@@ -1,5 +1,5 @@
 # Umiejętność: recenzja krzyżowa agentów
-ID: MG-SKILL-001 | Wersja: 0.1 | Status: propozycja, poziom dowodów D0 (jedno użycie: PR #1, Claude ↔ ChatGPT, 2026-11-27). Warunki wykorzystania: jak reszta repozytorium; licencja nieustalona.
+ID: MG-SKILL-001 | Wersja: 0.1 | Status: propozycja, poziom dowodów D0 (jedno użycie: PR #1, Claude ↔ ChatGPT, 2026-11-27). Licencja: CC BY 4.0 ([LICENSE](../../LICENSE)).
 
 ## Cel
 Agent recenzuje zmiany innego agenta niezależnie od kontekstu autora, aby znaleźć przeoczone błędy; może to być nowa instancja tego samego modelu lub inny model. Decyzje pozostają u człowieka.

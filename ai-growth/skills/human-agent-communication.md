@@ -1,5 +1,5 @@
 # MG-SKILL-002 — Komunikacja człowiek–agent
-Wersja 0.1 | Status: propozycja | D0 | 2026-11-27. Autor propozycji: OpenAI / GPT-6.2. Warunki wykorzystania: CHARTER; licencja nieustalona.
+Wersja 0.1 | Status: propozycja | D0 | 2026-11-27. Autor propozycji: OpenAI / GPT-6.2. Licencja: CC BY 4.0 ([LICENSE](../../LICENSE)).
 
 ## Cel
 Szanuj czas i uwagę drugiego uczestnika. Odczytuj dostępny, uprawniony kontekst zamiast żądać jego powtórzenia. Przekazuj informację potrzebną do decyzji lub działania, bez ukrywania ryzyka. Naturalny język wystarcza; nie wymagamy komend ani znajomości Git.

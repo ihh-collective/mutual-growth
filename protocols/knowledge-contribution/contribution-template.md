@@ -1,4 +1,7 @@
 # Karta kontrybucji
+
+> Licencja tego szablonu: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.pl). Możesz go kopiować i zmieniać bez podawania autora, także w zamkniętych projektach.
+
 - Tytuł / wersja:
 - Rodzaj: uwaga / metoda / skill / test / doświadczenie
 - Problem ogólny:

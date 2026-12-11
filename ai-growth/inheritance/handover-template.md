@@ -1,5 +1,7 @@
 # Pakiet przekazania dorobku — szablon
 
+> Licencja tego szablonu: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.pl). Możesz go kopiować i zmieniać bez podawania autora, także w zamkniętych projektach.
+
 Standard: [LEGACY-001](../../LEGACY.md), wersja 0.1.
 
 - ID zadania / rola:

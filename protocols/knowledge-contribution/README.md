@@ -11,4 +11,4 @@ Status: propozycja v0.1.
 7. Projekt, który przyjmuje wspólną metodę, wskazuje jej wersję i przegląda ją lokalnie; moderator potwierdza warunki wykorzystania.
 8. Po zastosowaniu projekt może przekazać uogólniony raport zwrotny (np. „zastosowano w 1 projekcie; wynik względem kontroli: lepiej / bez zmian / gorzej; warunki”) tą samą ścieżką co kontrybucję. Rozróżniamy raport deklarowany, recenzowany i niezależnie odtworzony; wymagania dowodowe określa wyłącznie [weryfikacja doskonalenia](../../ai-growth/verification.md).
 
-Nie ma automatycznej synchronizacji, eksportu logów ani dostępu zwrotnego do projektu. Przed publikacją należy uzgodnić licencję i uprawnienia.
+Nie ma automatycznej synchronizacji, eksportu logów ani dostępu zwrotnego do projektu. Wkład trafia do repozytorium na zasadach z sekcji „Licencja i wkład” w [README](../../README.md), z oświadczeniem DCO.
