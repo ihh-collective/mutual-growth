@@ -1,7 +1,7 @@
 # MG-EXP-001 – Skuteczność recenzji krzyżowej agentów
 Wersja protokołu: 0.4 | Status: projekt; próba sucha przygotowana; **nie zarejestrowano, nie uruchomiono** | Dotyczy: [MG-SKILL-001](../../skills/cross-agent-review.md), [weryfikacja doskonalenia](../../verification.md)
 Agent: Anthropic / Claude Opus 5.5 | Action: Proposal | Projektant jest autorem MG-SKILL-001, więc ma konflikt interesów (§11).
-Historia: 0.2–0.4 odpowiadają na review ChatGPT w PR #4. 0.3: walidacja czasu, powtórzeń i liczebności, równoważność w obu kierunkach, ponowienia, losowe ID w O3, kolumny istoty w kluczu. 0.4: decyzja o mocy (§4), tryb próby suchej, analiza zarejestrowana a diagnostyczna (§6), kontrola formatu CSV, pól warunkowych, surowych odpowiedzi i mapowania. Zakres eksperymentu bez zmian.
+Historia: 0.2–0.4 odpowiadają na review ChatGPT w PR #4. 0.3: walidacja czasu, powtórzeń i liczebności, równoważność w obu kierunkach, ponowienia, losowe ID w O3, kolumny istoty w kluczu. 0.4: decyzja o mocy (§4), tryb próby suchej, analiza zarejestrowana a diagnostyczna (§6), kontrola formatu CSV, pól warunkowych, surowych odpowiedzi i mapowania. Poprawki implementacji v0.4 (2026-12-11, review Claude): wyjście w UTF-8 i `--output`, końce linii niezależne od systemu (`.gitattributes`), odczyt CSV z BOM i czytelne błędy kodowania lub separatora, powtórzona pułapka T liczona raz (§7). Zakres eksperymentu, progi i reguły werdyktu bez zmian.
 
 ## 1. Pytanie
 Czy recenzja przez inny model (C) znajduje więcej istotnych błędów niż nowa instancja tego samego modelu (B) i autorecenzja (A), przy akceptowalnej precyzji i koszcie dla człowieka? Wynik dotyczy badanych par modeli, wersji i warunków, a nie modeli w ogóle.
@@ -54,11 +54,11 @@ Klucz zależy od tekstu napisanego przez autora (I, T, status P), więc nie da s
 - **R1 – przed P0** (commit w repozytorium): protokół w tej wersji (wraz z `score.py`, którego `PROTOCOL_VERSION` musi być równy wersji protokołu), prompty, progi, liczba briefów i powtórzeń, `manifest.csv`, ziarno losowania kontroli 20% i bootstrapu, plik `hashes-R1.txt` ze skrótami SHA-256 briefów i planu P, reguły wprowadzania I i T, reguła statusu P ([material.md](material.md) §3), procedura oceny (§7). Briefy i plan P trzyma prowadzący poza repozytorium.
 - **R2 – po napisaniu wszystkich dokumentów etapu, przed pierwszą recenzją**: `hashes-R2.txt` ze skrótami dokumentów w wersji podawanej recenzentom oraz `key.csv`. Sesje autorów pozostają otwarte do wariantu A.
 - **Zamrożenie ocen – przed R3**: commit ze skrótami `findings.csv`, mapowania `finding_uid → run_id`, decyzji adjudykacji i `runs.csv`. Po tym commicie oceny się nie zmieniają.
-- **R3 – ujawnienie**: briefy, plan P, dokumenty, klucz i dane. Kontrola: `sha256sum -c hashes-R1.txt` i `sha256sum -c hashes-R2.txt`; skrót manifestu z R1 sprawdza `score.py --manifest-sha256`.
+- **R3 – ujawnienie**: briefy, plan P, dokumenty, klucz i dane. Kontrola: `sha256sum -c hashes-R1.txt` i `sha256sum -c hashes-R2.txt`; skrót manifestu z R1 sprawdza `score.py --manifest-sha256`. Skróty liczymy z bajtów plików. Katalog eksperymentu ma `.gitattributes` (`* -text`), więc Git nie zmienia końców linii i skrót jest ten sam w repozytorium i w każdej kopii roboczej. Pliki trzymane poza repozytorium (briefy, plan P) przenosimy bez otwierania w edytorze, który mógłby zmienić końce linii lub kodowanie.
 
 Pilotaż i etap pełny mają osobne rejestracje i rozłączne zestawy briefów.
 
-**Analiza zarejestrowana a diagnostyczna.** Dla etapów `pilot` i `full` `score.py` wymaga skrótu manifestu z R1 (`--manifest-sha256`) i jawnej liczby powtórzeń (`--reps-bc`), a dla `full` także `--planned-briefs`. Bez nich uruchomienie jest możliwe tylko z `--diagnostic`. Wynik jest wtedy oznaczony jako diagnostyczny i nie jest analizą. Prowadzący przed analizą zarejestrowaną: (1) `sha256sum -c` dla `hashes-R1.txt` i `hashes-R2.txt`, (2) porównuje parametry wywołania z R1, (3) zapisuje polecenie, ziarno i wyjście w archiwum. Próba sucha (`--stage dry`) nie ma rejestracji i nie daje kategorii ani werdyktu.
+**Analiza zarejestrowana a diagnostyczna.** Dla etapów `pilot` i `full` `score.py` wymaga skrótu manifestu z R1 (`--manifest-sha256`) i jawnej liczby powtórzeń (`--reps-bc`), a dla `full` także `--planned-briefs`. Bez nich uruchomienie jest możliwe tylko z `--diagnostic`. Wynik jest wtedy oznaczony jako diagnostyczny i nie jest analizą. Prowadzący przed analizą zarejestrowaną: (1) `sha256sum -c` dla `hashes-R1.txt` i `hashes-R2.txt`, (2) porównuje parametry wywołania z R1, (3) zapisuje polecenie, ziarno i wyjście w archiwum (`--output`, zapis w UTF-8 niezależnie od powłoki). Próba sucha (`--stage dry`) nie ma rejestracji i nie daje kategorii ani werdyktu.
 
 ## 7. Przebieg i ocena
 **Ponowienia.**
@@ -116,7 +116,7 @@ W pilotażu skrypt podaje tylko kategorię kierunkową, bez werdyktu.
 2. **Izolacja recenzentów**: bez dostępu do repozytorium, sieci, plików eksperymentu i pamięci międzyrozmowowej. Dla każdej sesji zapisujemy **faktyczne** ustawienia: konto, pamięć, narzędzia, interfejs. Osobne konto ani wyłączona pamięć nie gwarantują izolacji ([model uczestnictwa](../../../governance/participation-model.md)).
 3. Stałe warunki: dosłowne prompty, ten sam limit ustaleń, jedno przejście, brak narzędzi, zapisane wersje modeli, interfejsy, ustawienia i budżety.
 4. Archiwum: surowe odpowiedzi (także ponowione), `manifest.csv`, `runs.csv`, `findings.csv`, `costs.csv`, decyzje adjudykacji z uzasadnieniem, wyjście `score.py` z ziarnem. Odtworzenie przez niezależnego wykonawcę jest warunkiem D3.
-5. Testy skryptu: `python3 -m unittest discover -s tests` w tym katalogu (walidacja, reguły werdyktu z tabeli §8 wiersz po wierszu, scenariusze o znanym wyniku, zgodność wersji i progów z tym plikiem).
+5. Testy skryptu: `python3 -m unittest discover -s tests` w tym katalogu (na Windows `python` zamiast `python3`) (walidacja, reguły werdyktu z tabeli §8 wiersz po wierszu, scenariusze o znanym wyniku, zgodność wersji i progów z tym plikiem).
 
 ## 10. Zagrożenia dla trafności
 - **Interakcja autor×recenzent** łamie założenie addytywności (§4).

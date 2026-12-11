@@ -38,9 +38,9 @@ Każdy krok zapisujemy w `costs.csv` (faza, minuty aktywne) i w dzienniku.
     ```
     python3 score.py --stage dry --manifest dry-run/data/manifest.csv --key dry-run/data/key.csv \
       --runs dry-run/data/runs.csv --findings dry-run/data/findings.csv \
-      --mapping dry-run/data/mapping.csv --raw-dir dry-run/data/raw
+      --mapping dry-run/data/mapping.csv --raw-dir dry-run/data/raw --output dry-run/data/score-output.txt
     ```
-    Błędy walidacji poprawiaj u źródła (w danych lub procedurze), nie w skrypcie. Dla każdej recenzji wymienionej jako „bez ustaleń” potwierdź w dzienniku, że surowa odpowiedź istnieje i jest ważna. Sprawdź też, czy w każdej odpowiedzi liczba pozycji `U<nr>` równa się liczbie jej wierszy w `mapping.csv`.
+    Na Windows `python` zamiast `python3`. Pliki CSV zapisuj w UTF-8 z przecinkiem jako separatorem (w arkuszu: „CSV UTF-8 (rozdzielany przecinkami)”); skrypt odrzuci inne kodowanie lub średnik z wyjaśnieniem. Błędy walidacji poprawiaj u źródła (w danych lub procedurze), nie w skrypcie. Dla każdej recenzji wymienionej jako „bez ustaleń” potwierdź w dzienniku, że surowa odpowiedź istnieje i jest ważna. Sprawdź też, czy w każdej odpowiedzi liczba pozycji `U<nr>` równa się liczbie jej wierszy w `mapping.csv`.
 
 ## Kryteria zakończenia (decyzja o przejściu do R1 pilotażu)
 Przejście do R1 pilotażu, gdy:

@@ -5,6 +5,7 @@ import copy
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -221,6 +222,16 @@ class Validation(unittest.TestCase):
         self.assertEqual((m0["unique_real"], m0["hit_w_PI"]), (m1["unique_real"], m1["hit_w_PI"]))
         self.assertEqual(m1["dup"], m0["dup"] + 3 * len(base))
 
+    def test_repeated_trap_counts_once(self):
+        rid = self.d["runs"][0]["run_id"]
+        self.d["findings"] = [f for f in self.d["findings"] if not (f["run_id"] == rid and f["match_defect_id"] == "T1")]
+        m0 = self._metrics(rid)
+        for i in range(3):
+            self.d["findings"].append(dict(run_id=rid, finding_uid=f"trap{i}", match_defect_id="T1", match="",
+                                           adjud="", n_issue_id="", n_weight="", actionable=0))
+        m1 = self._metrics(rid)
+        self.assertEqual((m1["false"], m1["dup"]), (m0["false"] + 1, m0["dup"] + 2))
+
     def _metrics(self, rid):
         c = {k: [{a: str(v) for a, v in r.items()} for r in rows] for k, rows in self.d.items()}
         man, keyd, runsd, by_run, _, _ = score.load(c["manifest"], c["key"], c["runs"], c["findings"], "full", FULL, 1)
@@ -360,6 +371,13 @@ class DryRunTemplates(unittest.TestCase):
     def rows(self, name):
         return score.read(os.path.join(self.TPL, f"{name}.csv"), name)
 
+    def test_templates_have_platform_independent_bytes(self):
+        # .gitattributes (* -text): kopia robocza = bajty w repozytorium, więc skróty SHA-256 z R1/R2 są
+        # takie same na każdym systemie (także na Windows z core.autocrlf=true)
+        for fn in os.listdir(self.TPL):
+            with open(os.path.join(self.TPL, fn), "rb") as f:
+                self.assertNotIn(b"\r", f.read(), f"{fn}: CRLF w kopii roboczej")
+
     def test_templates_have_schema_headers(self):
         for name in ("manifest", "key", "runs", "findings", "mapping"):
             self.rows(name)  # DataError, jeśli nagłówek niezgodny
@@ -462,6 +480,68 @@ class VerdictRules(unittest.TestCase):
 
     def test_inconclusive(self):
         self.assertEqual(self.v(self.s(.05, .05), self.ci((-.12, .2), (-.2, .3), (-.2, .3))), "INCONCLUSIVE")
+
+
+class Files(unittest.TestCase):
+    """Pliki zapisane przez arkusz kalkulacyjny i wyjście na Windows."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = simulate.write(simulate.generate("cross", n_briefs=FULL), self.tmp.name)
+        self.args = ["--manifest", self.p["manifest"], "--key", self.p["key"], "--runs", self.p["runs"],
+                     "--findings", self.p["findings"], "--stage", "full", "--planned-briefs", str(FULL),
+                     "--boot", "200", "--diagnostic"]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def rewrite_manifest(self, transform):
+        with open(self.p["manifest"], "rb") as f:
+            b = f.read()
+        with open(self.p["manifest"], "wb") as f:
+            f.write(transform(b))
+
+    def main(self, args=None):
+        out = io.StringIO()
+        return score.main(args or self.args, out=out), out.getvalue()
+
+    def test_utf8_with_bom_accepted(self):
+        self.rewrite_manifest(lambda b: b"\xef\xbb\xbf" + b)
+        self.assertEqual(self.main()[0], 0)
+
+    def test_non_utf8_rejected_with_message(self):
+        self.rewrite_manifest(lambda b: b.replace(b"b00,", "b00ł,".encode("cp1250"), 1))
+        code, out = self.main()
+        self.assertEqual(code, 2, out)
+        self.assertIn("UTF-8", out)
+
+    def test_semicolon_separator_explained(self):
+        self.rewrite_manifest(lambda b: b.replace(b",", b";"))
+        code, out = self.main()
+        self.assertEqual(code, 2, out)
+        self.assertIn("średnik", out)
+
+    def test_missing_file_is_validation_error(self):
+        args = list(self.args)
+        args[args.index("--key") + 1] = os.path.join(self.tmp.name, "brak.csv")
+        self.assertEqual(self.main(args)[0], 2)
+        args += ["--manifest-sha256", "0" * 64]
+        args[args.index("--manifest") + 1] = os.path.join(self.tmp.name, "brak.csv")
+        self.assertEqual(self.main(args)[0], 2)
+
+    def test_output_file_is_utf8(self):
+        path = os.path.join(self.tmp.name, "wynik.txt")
+        code, out = self.main(self.args + ["--output", path])
+        self.assertEqual((code, out), (0, ""))
+        with open(path, encoding="utf-8") as f:
+            self.assertIn("C−B", f.read())
+
+    def test_stdout_in_legacy_encoding_does_not_crash(self):
+        # Windows przy przekierowaniu wyjścia: cp1250 nie ma znaków − i →
+        env = dict(os.environ, PYTHONIOENCODING="cp1250")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "score.py")] + self.args,
+                           capture_output=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        self.assertIn("C−B", r.stdout.decode("utf-8"))
 
 
 class Interface(unittest.TestCase):

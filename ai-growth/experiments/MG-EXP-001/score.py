@@ -5,7 +5,7 @@ Tylko biblioteka standardowa. Schemat plików: material.md §5 (jedyne źródło
 Użycie (etap pełny):
     python3 score.py --manifest manifest.csv --key key.csv --runs runs.csv \
         --findings findings.csv --stage full --planned-briefs N --reps-bc R \
-        --manifest-sha256 <skrót z R1> [--boot 2000] [--seed 1]
+        --manifest-sha256 <skrót z R1> [--boot 2000] [--seed 1] [--output wynik.txt]
 Pilotaż: --stage pilot (dokładnie 3 briefy; tylko kategoria kierunkowa, bez werdyktu).
 Próba sucha: --stage dry (dokładnie 1 brief; diagnostyka procedury, bez kategorii i werdyktu).
 Dla pilot/full analiza zarejestrowana wymaga --manifest-sha256 i jawnego --reps-bc; bez nich tylko z
@@ -59,24 +59,32 @@ class DataError(Exception):
 
 
 def read(path, name):
-    """Wczytuje CSV; plik pusty, bez wymaganego nagłówka, ze zduplikowanym nagłówkiem albo z wierszem
-    o innej liczbie pól to błąd. Sam nagłówek to poprawny plik bez wierszy."""
-    with open(path, newline="", encoding="utf-8") as f:
-        r = csv.DictReader(f)
-        if not r.fieldnames:
-            raise DataError(f"{name}: pusty plik lub brak nagłówka")
-        dup = sorted({c for c in r.fieldnames if r.fieldnames.count(c) > 1})
-        if dup:
-            raise DataError(f"{name}: zduplikowane kolumny nagłówka {dup}")
-        missing = [c for c in COLUMNS[name] if c not in r.fieldnames]
-        if missing:
-            raise DataError(f"{name}: brak kolumn {missing}")
-        rows = []
-        for row in r:
-            if None in row or any(v is None for v in row.values()):
-                raise DataError(f"{name} linia {r.line_num}: liczba pól różna od nagłówka")
-            rows.append(row)
-        return rows
+    """Wczytuje CSV w UTF-8 (także z BOM, jak zapisuje arkusz kalkulacyjny); plik nieczytelny, w innym kodowaniu,
+    pusty, bez wymaganego nagłówka, ze zduplikowanym nagłówkiem albo z wierszem o innej liczbie pól to błąd.
+    Sam nagłówek to poprawny plik bez wierszy."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            r = csv.DictReader(f)
+            if not r.fieldnames:
+                raise DataError(f"{name}: pusty plik lub brak nagłówka")
+            dup = sorted({c for c in r.fieldnames if r.fieldnames.count(c) > 1})
+            if dup:
+                raise DataError(f"{name}: zduplikowane kolumny nagłówka {dup}")
+            missing = [c for c in COLUMNS[name] if c not in r.fieldnames]
+            if missing:
+                hint = " (separatorem jest średnik; wymagany przecinek)" \
+                    if len(r.fieldnames) == 1 and ";" in r.fieldnames[0] else ""
+                raise DataError(f"{name}: brak kolumn {missing}{hint}")
+            rows = []
+            for row in r:
+                if None in row or any(v is None for v in row.values()):
+                    raise DataError(f"{name} linia {r.line_num}: liczba pól różna od nagłówka")
+                rows.append(row)
+            return rows
+    except OSError as e:
+        raise DataError(f"{name}: nie można odczytać pliku {path!r} ({e.strerror or e})")
+    except UnicodeDecodeError:
+        raise DataError(f"{name}: plik nie jest w kodowaniu UTF-8; zapisz go jako CSV UTF-8 rozdzielany przecinkami")
 
 
 def num(value, where, allowed=None, min_value=None):
@@ -331,12 +339,17 @@ def run_metrics(run, doc, fs):
     scored = {d: v for d, v in doc.items() if v["cls"] in ("P", "I") and v["status"] == "introduced"}
     best = defaultdict(float)
     n_issues = {}
+    traps = set()
     false = dup = neutral = 0
     for f in fs:
         did = f["match_defect_id"].strip()
         if did:
             if doc[did]["cls"] == "T":
-                false += 1
+                if did in traps:  # ta sama pułapka ponownie: duplikat, neutralny (README §7)
+                    dup += 1
+                else:
+                    traps.add(did)
+                    false += 1
             elif did in best:
                 dup += 1
                 best[did] = max(best[did], float(f["match"]))
@@ -467,7 +480,15 @@ def main(argv=None, out=sys.stdout):
     p.add_argument("--raw-dir", help="katalog surowych odpowiedzi; sprawdza istnienie plików raw_file")
     p.add_argument("--boot", type=int, default=2000)
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--output", help="zapisz wynik do pliku (UTF-8) zamiast na standardowe wyjście; do archiwum (§6)")
     a = p.parse_args(argv)
+    if a.output:
+        with open(a.output, "w", encoding="utf-8") as f:
+            return analyze(a, f)
+    return analyze(a, out)
+
+
+def analyze(a, out):
     pr = lambda *x: print(*x, file=out)
     problems = []
     registered = a.stage in ("pilot", "full") and not a.diagnostic
@@ -481,8 +502,12 @@ def main(argv=None, out=sys.stdout):
         problems.append("--reps-bc musi być ≥ 1")
     if a.stage == "full" and a.planned_briefs is None:
         problems.append("--planned-briefs jest wymagane dla etapu full")
-    if a.manifest_sha256 and sha256(a.manifest) != a.manifest_sha256.lower():
-        problems.append("skrót manifestu niezgodny z R1")
+    if a.manifest_sha256:
+        try:
+            if sha256(a.manifest) != a.manifest_sha256.lower():
+                problems.append("skrót manifestu niezgodny z R1")
+        except OSError as e:
+            problems.append(f"manifest: nie można odczytać pliku {a.manifest!r} ({e.strerror or e})")
     try:
         if problems:
             raise DataError("\n".join(problems))
@@ -564,4 +589,6 @@ def main(argv=None, out=sys.stdout):
 
 
 if __name__ == "__main__":
+    # Wynik zawiera znaki spoza stron kodowych konsoli (np. cp1250 na Windows przy przekierowaniu): zawsze UTF-8.
+    sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())
