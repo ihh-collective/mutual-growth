@@ -18,11 +18,12 @@ Zgłoszenia przez Issues lub Markdown; zmiany przez PR zgodnie z aktualnymi zasa
 - [Ograniczenia](limitations.md)
 - [Pilotaż COL-PILOT-001](pilot.md)
 - [Onboarding uczestników i ich agentów](participant-onboarding.md)
+- [Obserwacje](observations/), m.in. [EXP-001-A](observations/EXP-001/claude-initial-assessment.md)
 
 Mierzymy jakość, czas, błędy, powtarzalność, liczbę ręcznych kroków, samodzielność uczestników i możliwość wykorzystania dorobku. Poziomy dowodów: [verification.md](../ai-growth/verification.md). Nie oceniamy godności ani duchowego wzrostu. Wyniki nie dowodzą zmiany parametrów modelu. Na razie nie przeprowadzono badań w ramach tego rejestru.
 
 ## Identyfikatory
-Identyfikatory EXP-001…EXP-007 i H01–H12 zachowano z projektu źródłowego, aby nie zrywać odwołań (m.in. wstępna ocena EXP-001-A w kuczmysz/ihh-strategy#11). Nowe eksperymenty Mutual Growth używają prefiksu `MG-EXP-`.
+Identyfikatory EXP-001…EXP-007 i H01–H12 zachowano z projektu źródłowego, aby nie zrywać odwołań (m.in. [wstępna ocena EXP-001-A](observations/EXP-001/claude-initial-assessment.md)). Nowe eksperymenty Mutual Growth używają prefiksu `MG-EXP-`.
 
 ## Pochodzenie
-Przeniesione z kuczmysz/ihh-strategy/collaboration/research/ (commit `c8bda07`), 2026-12-11, wraz z `collaboration/pilot.md` i `collaboration/participant-expansion.md`. Uogólniono odniesienia do konkretnych uczestników i projektu IHH; studium przypadku biznesowego (dawny EXP-006) pozostaje w projekcie źródłowym. Szablony i wnioski bez zmian. Do review; nie ustanawia licencji ani nowych uprawnień.
+Przeniesione z kuczmysz/ihh-strategy/collaboration/research/ (commit `c8bda07`), 2026-12-11, wraz z `collaboration/pilot.md`, `collaboration/participant-expansion.md` i obserwacją EXP-001-A z PR #11. Uogólniono odniesienia do konkretnych uczestników i projektu IHH; studium przypadku biznesowego (dawny EXP-006) pozostaje w projekcie źródłowym. Szablony i wnioski bez zmian. Do review; nie ustanawia licencji ani nowych uprawnień.
