@@ -1,0 +1,2 @@
+# Ograniczenia
+Na starcie: brak potwierdzonego dostępu i zgody uczestników zewnętrznych, brak automatycznej synchronizacji agentów, różne modele i konfiguracje, możliwe błędy interpretacji, mała próba, wpływ człowieka i narzędzi, brak wdrożonych technicznych reguł PR. Repozytorium nie jest pamięcią wewnętrzną modelu. Nie zakładamy trwałego uczenia parametrów ani świadomości AI. Prawa do udostępniania, poufność i koszty wymagają uzgodnienia. Ograniczenia aktualizujemy na podstawie obserwacji.

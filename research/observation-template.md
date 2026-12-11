@@ -1,0 +1,13 @@
+# Obserwacja badawcza
+- ID eksperymentu i próby, data:
+- Wersja protokołu i źródeł:
+- Warunki rzeczywiste, odstępstwa:
+- Wyniki surowe lub uprawnione odnośniki:
+- Czas, ręczne kroki, błędy, jakość według ustalonych kryteriów:
+- Obserwacje (fakty):
+- Interpretacje i alternatywne wyjaśnienia:
+- Ograniczenia, niepewność:
+- Wkład ludzi i agentów, korzyści i możliwe szkody:
+- Propozycje usprawnień i test ponowny:
+- Review i zdania odrębne:
+- Dorobek dla następcy:
