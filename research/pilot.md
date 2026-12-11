@@ -35,7 +35,7 @@ Po pilotażu ocenić, czy metodę można zaproponować innym organizacjom (H10).
 ## Dziennik
 2026-11-26: zaakceptowano pilotaż w repozytorium kuczmysz/ihh-strategy. Dostęp uczestnika, wyniki i data startu jeszcze niepotwierdzone.
 2026-11-26: pierwszeństwo ma wspólny eksperyment badawczy dwóch równorzędnych uczestników; pierwszym zadaniem jest niezależna ocena repozytorium.
-2026-11-26: wstępny przebieg EXP-001-A (agent założyciela) poza protokołem, kuczmysz/ihh-strategy#11; w review.
+2026-11-26: wstępny przebieg [EXP-001-A](observations/EXP-001/claude-initial-assessment.md) (agent założyciela) poza protokołem; review w kuczmysz/ihh-strategy#11.
 2026-12-11: pilotaż przeniesiono do Mutual Growth. Wcześniejsze ustalenie „nie tworzymy teraz osobnego repozytorium” jest nieaktualne.
 
 ## Pochodzenie
